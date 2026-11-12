@@ -185,6 +185,24 @@ namespace ProjectHotfix.PhysicsJump
         // top down, so a hand on its side face has the real top above it (ActiveGrabPairReview.Climb reads the top from the
         // collider held).
         public Vector3 FloorSize=new Vector3(14,.2f,14);
+        // A map scene brings its own floor look, sun and sky (2026-11-12, ConstructionDropGreybox): the floor takes
+        // FloorMaterial, the review's lamp is off with MapLighting, and the view clears to the scene's skybox and sees as
+        // far as ViewFarClip (the review floor's own backdrop is a flat colour 30 m off). Applied when the review is
+        // built, and again by a map dressed after that (a scene made at run time).
+        // ViewPost: the scene's post-processing volume is applied to the view, with edge smoothing.
+        public Material FloorMaterial;public bool MapLighting,ViewSky,ViewPost;public float ViewFarClip=30f;
+        private Light _lamp;
+        public void ApplyMapLook()
+        {
+            if(_floor!=null&&FloorMaterial!=null)_floor.GetComponent<Renderer>().sharedMaterial=FloorMaterial;
+            if(View!=null){View.farClipPlane=ViewFarClip;View.clearFlags=ViewSky?CameraClearFlags.Skybox:CameraClearFlags.SolidColor;}
+            if(_lamp!=null)_lamp.gameObject.SetActive(!MapLighting);
+            if(View!=null&&ViewPost)
+            {
+                var data=UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(View);data.renderPostProcessing=true;
+                data.antialiasing=UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;data.antialiasingQuality=UnityEngine.Rendering.Universal.AntialiasingQuality.High;
+            }
+        }
         private Transform _floor;
         public float ReachHalfWidth=.17f;
         public GrabMotion Motion=GrabMotion.Original;
@@ -248,7 +266,8 @@ namespace ProjectHotfix.PhysicsJump
             View.orthographic=true;View.orthographicSize=.95f;View.nearClipPlane=.05f;View.farClipPlane=30;
             View.clearFlags=CameraClearFlags.SolidColor;View.backgroundColor=new Color(.12f,.17f,.23f);FrameCamera();
             var lamp=new GameObject("Stage2Light");lamp.transform.SetParent(transform,false);var light=lamp.AddComponent<Light>();light.type=LightType.Directional;
-            light.intensity=1.4f;light.shadows=LightShadows.Soft;light.shadowStrength=.65f;light.transform.rotation=Quaternion.Euler(38,140,0);
+            light.intensity=1.4f;light.shadows=LightShadows.Soft;light.shadowStrength=.65f;light.transform.rotation=Quaternion.Euler(38,140,0);_lamp=light;
+            ApplyMapLook();
             if(UseLimpTargetFixture)
             {
                 Players[1].Rig.gameObject.SetActive(false);
