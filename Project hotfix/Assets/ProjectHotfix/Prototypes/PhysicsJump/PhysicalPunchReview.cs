@@ -17,7 +17,7 @@ namespace ProjectHotfix.PhysicsJump
         public const double BodyStrikeSourceHitEnd=.4375;
         private struct Edge {public int Player,Side;public bool Down;public double? Held;}
         private struct BodyPose {public Vector3 Position,Velocity,AngularVelocity,Center;public Quaternion Rotation;}
-        private sealed class Candidate {public int Player,Side,Part;public Rigidbody Body;public Vector3 Point,Normal,Direction;public float Distance,EndDistance,Closing,SweptClosing,IncomingClosing;}
+        private sealed class Candidate {public int Player,Side,Part,Target;public Rigidbody Body;public Vector3 Point,Normal,Direction;public float Distance,EndDistance,Closing,SweptClosing,IncomingClosing;}
         [Serializable] public sealed class Hit
         {
             public ulong tick,action;public int attacker,target,side,points,total;
@@ -32,21 +32,24 @@ namespace ProjectHotfix.PhysicsJump
         }
         private readonly ActiveGrabPairReview _pair;
         private readonly PhysicalPunchFeedbackReview _feedback;
-        private readonly GroundHandActionStateMachine[] _states={new GroundHandActionStateMachine(.15,PlaybackRate,SourceHitStart,BodyStrikeSourceHitEnd),new GroundHandActionStateMachine(.15,PlaybackRate,SourceHitStart,BodyStrikeSourceHitEnd)};
-        private readonly PunchDownAccumulation[] _scores={new PunchDownAccumulation(new PunchDownProfile(10,1,2,1,6),1),new PunchDownAccumulation(new PunchDownProfile(10,1,2,1,6),1)};
+        // One of each per player (two to four, ActiveGrabPairReview.PlayerCount).
+        private const int Seats=ActiveGrabPairReview.MaxPlayers;
+        private readonly int _count;
+        private readonly GroundHandActionStateMachine[] _states;
+        private readonly PunchDownAccumulation[] _scores;
         private readonly Queue<Edge> _edges=new Queue<Edge>();
-        private readonly bool[,] _buttons=new bool[2,2];
-        private readonly bool[] _acceptEdges=new bool[2];
-        private readonly Candidate[,] _candidates=new Candidate[2,2];
-        private readonly bool[,] _blocked=new bool[2,2];
+        private readonly bool[,] _buttons=new bool[Seats,2];
+        private readonly bool[] _acceptEdges=new bool[Seats];
+        private readonly Candidate[,] _candidates=new Candidate[Seats,2];
+        private readonly bool[,] _blocked=new bool[Seats,2];
         public int BlockedContacts {get;private set;}
-        private readonly Vector3[,] _tip=new Vector3[2,2];
-        private readonly Vector3[,] _tipVelocity=new Vector3[2,2];
-        private readonly Vector3[] _forward=new Vector3[2];
-        private readonly ulong[] _sequence=new ulong[2];
+        private readonly Vector3[,] _tip=new Vector3[Seats,2];
+        private readonly Vector3[,] _tipVelocity=new Vector3[Seats,2];
+        private readonly Vector3[] _forward=new Vector3[Seats];
+        private readonly ulong[] _sequence=new ulong[Seats];
         private readonly Dictionary<Rigidbody,BodyPose> _before=new Dictionary<Rigidbody,BodyPose>();
         private readonly List<Hit> _hits=new List<Hit>();
-        private readonly bool[] _threshold=new bool[2];
+        private readonly bool[] _threshold=new bool[Seats];
         private double _time;private float _seconds;private uint _generation=1;
         public float TipRadius=.03f,ContactTolerance=.002f,MinimumClosingSpeed=.35f;
         public float ImpulseNewtonSeconds=20,MaximumPartDeltaSpeed=1;
@@ -60,8 +63,8 @@ namespace ProjectHotfix.PhysicsJump
         // inside ComboWindow add ComboStep each (up to ComboMax), and an unsupported target flies further.
         public float KnockbackMin=.9f,KnockbackMax=1.5f,KnockbackLift=.2f,HeadKnockbackScale=1.25f,HeldKnockbackScale=.35f;
         public float ComboWindow=.8f,ComboStep=.25f,ComboMax=1.75f,AirborneKnockbackScale=1.35f,KnockdownShoveScale=.6f;
-        private readonly double[] _lastHitTime={double.NegativeInfinity,double.NegativeInfinity};
-        private readonly int[] _comboHits=new int[2];
+        private readonly double[] _lastHitTime={double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity};
+        private readonly int[] _comboHits=new int[Seats];
         // One-sided pressure must not trap a player (2026-10-29 review: alternating hands kept a player strafing away
         // in reach until knocked out in ~3 s). The ChainBreakHits-th hit in a row inside ComboWindow pushes the target
         // clear, straight away from the attacker at ChainBreakSpeed (m/s) at least, and the count starts again. A target that lands a hit of its own is
@@ -71,7 +74,7 @@ namespace ProjectHotfix.PhysicsJump
         // ChainBreakSpeed was 2.6: a chest hit's own knockback reached ~5 m/s (pushed 1.8 m), but a glancing upper-arm hit
         // got only the 2.6 floor and stopped at .8 m while the attacker walked straight back in (2026-10-30 probe).
         public int ChainBreakHits=3;public float ChainBreakSpeed=4f,ChainBreakLift=.3f,ChainBreakGrace=.4f;
-        private readonly double[] _breakGraceEnd={double.NegativeInfinity,double.NegativeInfinity};
+        private readonly double[] _breakGraceEnd={double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity};
         public int ChainBreaks {get;private set;}
         // 2026-10-29 review: an exchange should swing and be fun, with luck in it, and a player being hit must have answers.
         // Interrupt: a standing player hit before its own punch is out (source age < InterruptBefore s) loses that punch;
@@ -100,15 +103,15 @@ namespace ProjectHotfix.PhysicsJump
         public float KickLeanDegrees=35f,KickLeanReturn=.2f,KickLunge=1.6f,KickActive=.24f,KickFold=.12f,KickHitHold=.08f,KickFootRadius=.07f,KickPushSpeed=3f,KickLift=.4f,KickRecoil=.8f;
         public int Kicks {get;private set;}
         public int KickHits {get;private set;}
-        private readonly float[] _kickAge={-1,-1};
-        private readonly bool[] _kickLanded=new bool[2];
-        private readonly float[] _kickFoldAt=new float[2];
+        private readonly float[] _kickAge={-1,-1,-1,-1};
+        private readonly bool[] _kickLanded=new bool[Seats];
+        private readonly float[] _kickFoldAt=new float[Seats];
         private ulong _kickSequence;
         public bool Kicking(int player)=>_kickAge[player]>=0;
         private bool StartJumpKick(int player)
         {
             var p=_pair.Players[player];var rig=p.Rig;
-            if(!JumpKick||!PunchOnPress||!ActorAvailable(player)||rig.Supported||p.Climbing||_kickAge[player]>=0||p.Hands.Any(h=>h.Connection!=null))return false;
+            if(!JumpKick||!PunchOnPress||!ActorAvailable(player)||rig.Supported||p.Climbing||_pair.OverDrop(player)||_kickAge[player]>=0||p.Hands.Any(h=>h.Connection!=null))return false;
             for(var side=0;side<2;side++)if(IsPunching(player,side)){_states[player].CancelHand(side);rig.CancelPunchReference(side);}
             var forward=Vector3.ProjectOnPlane(rig.Actor.Motor.Body.rotation*Vector3.forward,Vector3.up).normalized;
             rig.ApplyKnockback(forward*KickLunge);
@@ -131,23 +134,28 @@ namespace ProjectHotfix.PhysicsJump
         private void DetectJumpKick(int player)
         {
             if(_kickAge[player]<0||_kickLanded[player]||_kickAge[player]>_kickFoldAt[player]||_pair.Suppressed)return;
-            var target=1-player;if(!ActorAvailable(target)||_threshold[target])return;
-            var rig=_pair.Players[player].Rig;var targetRig=_pair.Players[target].Rig;if(targetRig.GettingUp)return;
+            var rig=_pair.Players[player].Rig;
             var root=rig.Actor.Motor.Body;var kick=rig.Actor.Pose.KickTarget;var weight=rig.Actor.Pose.KickWeight;if(weight<.5f)return;
-            var colliders=targetRig.Links.Select(l=>l.Shape).Concat(targetRig.Actor.GetComponents<Collider>()).Where(c=>c!=null&&c.enabled&&!c.isTrigger).ToArray();
-            for(var foot=0;foot<2;foot++)
+            // Whoever a foot meets: every other player on its feet.
+            for(var target=0;target<_count;target++)
             {
-                var point=root.position+root.rotation*new Vector3((foot==0?-1:1)*Mathf.Abs(kick.x),kick.y,kick.z);
-                foreach(var shape in colliders)
+                if(target==player||!ActorAvailable(target)||_threshold[target])continue;
+                var targetRig=_pair.Players[target].Rig;if(targetRig.GettingUp)continue;
+                var colliders=targetRig.Links.Select(l=>l.Shape).Concat(targetRig.Actor.GetComponents<Collider>()).Where(c=>c!=null&&c.enabled&&!c.isTrigger).ToArray();
+                for(var foot=0;foot<2;foot++)
                 {
-                    var closest=shape.ClosestPoint(point);if(Vector3.Distance(closest,point)>KickFootRadius)continue;
-                    ConfirmJumpKick(player,shape.attachedRigidbody,closest);return;
+                    var point=root.position+root.rotation*new Vector3((foot==0?-1:1)*Mathf.Abs(kick.x),kick.y,kick.z);
+                    foreach(var shape in colliders)
+                    {
+                        var closest=shape.ClosestPoint(point);if(Vector3.Distance(closest,point)>KickFootRadius)continue;
+                        ConfirmJumpKick(player,target,shape.attachedRigidbody,closest);return;
+                    }
                 }
             }
         }
-        private void ConfirmJumpKick(int player,Rigidbody part,Vector3 point)
+        private void ConfirmJumpKick(int player,int target,Rigidbody part,Vector3 point)
         {
-            var target=1-player;var rig=_pair.Players[player].Rig;var targetRig=_pair.Players[target].Rig;_kickLanded[player]=true;
+            var rig=_pair.Players[player].Rig;var targetRig=_pair.Players[target].Rig;_kickLanded[player]=true;
             _kickFoldAt[player]=Mathf.Min(_kickFoldAt[player],_kickAge[player]+KickHitHold);
             var away=Vector3.ProjectOnPlane(targetRig.Actor.Motor.Body.position-rig.Actor.Motor.Body.position,Vector3.up);
             away=away.sqrMagnitude>1e-6f?away.normalized:Vector3.ProjectOnPlane(rig.Actor.Motor.Body.rotation*Vector3.forward,Vector3.up).normalized;
@@ -166,13 +174,15 @@ namespace ProjectHotfix.PhysicsJump
                 if(part!=null)targetRig.ReceivePunchReaction(part,away,point,3.5f,false);
                 targetRig.AddWobble(1,away);Interrupt(target);
             }
-            rig.ApplyKnockback(-away*KickRecoil);
+            rig.ApplyKnockback(-away*KickRecoil);_pair.HitHanging(target);
             _comboHits[player]=0;_lastHitTime[player]=double.NegativeInfinity;KickHits++;
             _feedback.Confirm(false,_pair.ReadKeyboard&&!_pair.ManualStep,_pair.View,rig,targetRig,point,away,1.4f);
             _hits.Add(new Hit{tick=_pair.Tick,action=action,attacker=player,target=target,side=-1,points=1,total=pointsAtHit,region="JumpKick",part=part!=null?part.name:"",position=point,strikeDirection=away,closingSpeed=KickPushSpeed,bodyImpulse=shove.magnitude*targetRig.TotalMass});
             if(_pair.ReadKeyboard)Debug.Log($"Jump kick: P{player+1} → P{target+1}"+(knockdown?" — KNOCKDOWN":""),_pair);
         }
-        private readonly double[] _lastLanded={double.NegativeInfinity,double.NegativeInfinity};
+        private readonly double[] _lastLanded={double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity,double.NegativeInfinity};
+        // Whom each player's last hit landed on (a double hit is two players hitting each other).
+        private readonly int[] _lastLandedOn={-1,-1,-1,-1};
         private bool Lucky(int target,ulong action)
         {
             if(LuckyChance<=0)return false;
@@ -221,6 +231,14 @@ namespace ProjectHotfix.PhysicsJump
         // (2026-10-29 review: "좀 더 밀어내면 맛이"). A hook counts as at least HookPowerFloor of full power and pushes
         // HookKnockbackScale times as far.
         public float HookPowerFloor=.8f,HookKnockbackScale=1.3f;
+        // The stroke is chosen (compact, hook) for where the opponent will be when the fist gets there, not where it is
+        // at the press: the separation less the closing speed over StrikeArrival s (2026-11-11 sweep: a punch pressed
+        // while running in from .60 m or nearer went out straight, the body had run .2 m on by the time it was out and
+        // the fist passed the opponent; every press from .60 to .43 m missed, "달려가면서 때리면 안맞는 구간"). The
+        // attacker's own speed is the one its move keys ask for, as it will be during the punch (the run punch keeps it,
+        // any other is slowed by StrikeMoveScale): the body's own velocity has the last punch's lunge in it. The
+        // opponent's is its body's. Closing under StrikeClosingSlack m/s changes nothing.
+        public float StrikeArrival=.13f,StrikeClosingSlack=.15f,HookWholeClosing=1.5f;
         public const float MinimumFacingDot=.25f;
         public int RejectedGlancing {get;private set;}
         public int RejectedOutsideTip {get;private set;}
@@ -239,7 +257,11 @@ namespace ProjectHotfix.PhysicsJump
         public bool ThresholdPending(int player)=>_threshold[player];
         public int ConfirmedCues=>_feedback!=null?_feedback.ConfirmedCues:0;
         public PhysicalPunchReview(ActiveGrabPairReview pair)
-        {_pair=pair;_feedback=pair.GetComponent<PhysicalPunchFeedbackReview>();if(_feedback==null)_feedback=pair.gameObject.AddComponent<PhysicalPunchFeedbackReview>();_feedback.Clear();}
+        {
+            _pair=pair;_count=pair.Players.Length;
+            _states=new GroundHandActionStateMachine[_count];_scores=new PunchDownAccumulation[_count];
+            for(var p=0;p<_count;p++){_states[p]=new GroundHandActionStateMachine(.15,PlaybackRate,SourceHitStart,BodyStrikeSourceHitEnd);_scores[p]=new PunchDownAccumulation(new PunchDownProfile(10,1,2,1,6),1);}
+            _feedback=pair.GetComponent<PhysicalPunchFeedbackReview>();if(_feedback==null)_feedback=pair.gameObject.AddComponent<PhysicalPunchFeedbackReview>();_feedback.Clear();}
         private bool ActorAvailable(int p)=>_pair.Players[p].Rig!=null&&_pair.Players[p].Rig.isActiveAndEnabled&&!_pair.Players[p].Rig.RagdollActive;
         private bool Available(int p,int side)
         {
@@ -248,7 +270,7 @@ namespace ProjectHotfix.PhysicsJump
         }
         public void QueueEdge(int player,int side,bool down,double heldSeconds=double.NaN)
         {
-            if(player<0||player>1||side<0||side>1)throw new ArgumentOutOfRangeException();
+            if(player<0||player>=_count||side<0||side>1)throw new ArgumentOutOfRangeException();
             _edges.Enqueue(new Edge{Player=player,Side=side,Down=down,Held=!down&&double.IsFinite(heldSeconds)&&heldSeconds>=0?(double?)heldSeconds:null});
         }
         public bool IsPunching(int p,int side)=>_states[p].Phase(side)==HandIntentPhase.Punch;
@@ -258,7 +280,7 @@ namespace ProjectHotfix.PhysicsJump
         {
             _seconds=seconds;_before.Clear();
             Array.Clear(_candidates,0,_candidates.Length);Array.Clear(_blocked,0,_blocked.Length);
-            for(var p=0;p<2;p++)
+            for(var p=0;p<_count;p++)
             {
                 var player=_pair.Players[p];var state=_states[p];
                 _acceptEdges[p]=state.Armed&&player.InputArmed&&!_pair.Suppressed&&ActorAvailable(p);
@@ -275,10 +297,10 @@ namespace ProjectHotfix.PhysicsJump
             {
                 var e=_edges.Dequeue();if(_acceptEdges[e.Player])Receive(e.Player,e.Side,e.Down,e.Held);
             }
-            for(var p=0;p<2;p++)if(_acceptEdges[p])for(var side=0;side<2;side++)Receive(p,side,_pair.Players[p].Hands[side].Button,null);
+            for(var p=0;p<_count;p++)if(_acceptEdges[p])for(var side=0;side<2;side++)Receive(p,side,_pair.Players[p].Hands[side].Button,null);
             _time+=seconds;
-            for(var p=0;p<2;p++)StepJumpKick(p,seconds);
-            for(var p=0;p<2;p++)
+            for(var p=0;p<_count;p++)StepJumpKick(p,seconds);
+            for(var p=0;p<_count;p++)
             {
                 _states[p].Advance(_time);
                 for(var side=0;side<2;side++)if(!Available(p,side)||_pair.Players[p].Hands[side].MustRelease)_states[p].CancelHand(side);
@@ -291,23 +313,36 @@ namespace ProjectHotfix.PhysicsJump
             var rig=_pair.Players[player].Rig;var grounded=ActorAvailable(player)&&rig.Actor.Motor.Body.position.y<.065f&&rig.Actor.Motor.Body.linearVelocity.y<.5f;
             // Pressed to punch, anywhere the feet are (a ledge top, a jump; the old fixed floor height refused every punch
             // on top of a wall), except hanging on a wall: there a press is the next grab.
-            if(PunchOnPress)grounded=ActorAvailable(player)&&!(_pair.Players[player].Climbing&&!rig.Supported);
+            // Nor falling over a drop (ActiveGrabPairReview.OverDrop): there too the press is a grab.
+            if(PunchOnPress)grounded=ActorAvailable(player)&&!((_pair.Players[player].Climbing||_pair.OverDrop(player))&&!rig.Supported);
             _states[player].Receive(++_sequence[player],side,down,_time,grounded,Available(player,side),held);
         }
-        public void Acquired(int player,int side)=>_states[player].TryBeginGrab(side,2-player);
+        // target: the player held, or -1 for level geometry (any id but none does).
+        public void Acquired(int player,int side,int target)=>_states[player].TryBeginGrab(side,target>=0?target+1:(player+1)%_count+1);
         public void Released(int player,int side)=>_states[player].CancelHand(side);
         public void ApplyReference(int player,int side)
         {
             var rig=_pair.Players[player].Rig;var active=IsPunching(player,side)&&Available(player,side);
             float compact=0,hook=0;
-            if(active&&ActorAvailable(1-player))
+            var opponent=_pair.Opponent(player);
+            if(active&&ActorAvailable(opponent))
             {
-                var separation=_pair.Players[1-player].Rig.Actor.Motor.Body.position-rig.Actor.Motor.Body.position;separation.y=0;
-                compact=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.34f,separation.magnitude));
+                var separation=_pair.Players[opponent].Rig.Actor.Motor.Body.position-rig.Actor.Motor.Body.position;separation.y=0;
+                var apart=separation.magnitude;var hookNear=HookNear;
+                if(StrikeArrival>0&&apart>1e-4f)
+                {
+                    var keeps=_pair.RunPunchKeepsSpeed(player,side)?1:_pair.StrikeMoveScale;
+                    var closing=Mathf.Clamp(Vector3.Dot(_pair.IntendedVelocity(player)*keeps-_pair.Players[opponent].Rig.Actor.Motor.Body.linearVelocity,separation/apart)-StrikeClosingSlack,0,3);
+                    apart-=closing*StrikeArrival;
+                    // Closing fast there is no half hook: the part-straight stroke ran past a body still coming in
+                    // (running, every press at .58-.60 m missed), so the hook is whole from HookFar.
+                    hookNear=Mathf.Lerp(HookNear,HookFar-.005f,Mathf.Clamp01(closing/HookWholeClosing));
+                }
+                compact=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.34f,apart));
                 if(rig.StrikeStyle==ActiveUpperBodyReview.ReviewStrikeStyle.BodyStrike)
                 {
                     var off=Vector3.Angle(Vector3.ProjectOnPlane(rig.Actor.Motor.Body.rotation*Vector3.forward,Vector3.up),separation);
-                    hook=Mathf.SmoothStep(0,1,Mathf.InverseLerp(HookFar,HookNear,separation.magnitude))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(HookFacingNone,HookFacingFull,off));
+                    hook=Mathf.SmoothStep(0,1,Mathf.InverseLerp(HookFar,hookNear,apart))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(HookFacingNone,HookFacingFull,off));
                 }
             }
             rig.SetPunchReference(side,active,(float)_states[player].SourcePunchAge(side),compact,hook);
@@ -338,10 +373,17 @@ namespace ProjectHotfix.PhysicsJump
             var ownRig=_pair.Players[player].Rig;
             if(other==ownRig.Actor.Motor.Body||ownRig.Links.Any(l=>l.Body==other))return;
             if(other==null||other.isKinematic){CollectBlock(player,own,collision);return;}
-            if(!ActorAvailable(1-player)){if(UncountedTarget(1-player))RisingContact(player,own,other,collision);return;}
-            var targetRig=_pair.Players[1-player].Rig;
-            if(other!=targetRig.Actor.Motor.Body&&!targetRig.Links.Any(l=>l.Body==other))return;
-            var target=1-player;
+            // Whose body it is: a standing player's root or link, or a downed one's ragdoll.
+            var target=-1;
+            for(var t=0;t<_count&&target<0;t++)
+            {
+                if(t==player)continue;var candidate=_pair.Players[t].Rig;if(candidate==null||!candidate.isActiveAndEnabled)continue;
+                if(ActorAvailable(t)){if(other==candidate.Actor.Motor.Body||candidate.Links.Any(l=>l.Body==other))target=t;}
+                else if(UncountedTarget(t)&&_pair.KnockdownBodies(candidate).Contains(other))target=t;
+            }
+            if(target<0)return;
+            if(!ActorAvailable(target)){RisingContact(player,target,own,other,collision);return;}
+            var targetRig=_pair.Players[target].Rig;
             for(var side=0;side<2;side++)
             {
                 var forearmContact=own==_pair.Players[player].Rig.Find("Forearm_"+(side==0?"L":"R")).Body;
@@ -395,7 +437,7 @@ namespace ProjectHotfix.PhysicsJump
                     Log(player,side,"candidate",distance,Vector3.Dot(intoOther,direction),closing,other.name);
                     var part=Array.FindIndex(targetRig.Links.ToArray(),l=>l.Body==other);var previous=_candidates[player,side];
                     if(previous==null||distance<previous.Distance-1e-6f||Mathf.Abs(distance-previous.Distance)<=1e-6f&&part<previous.Part)
-                        _candidates[player,side]=new Candidate{Player=player,Side=side,Part=part,Body=other,Point=point,Normal=collision.GetContact(c).normal,Direction=direction,Distance=distance,EndDistance=endDistance,Closing=closing,SweptClosing=sweptClosing,IncomingClosing=incomingClosing};
+                        _candidates[player,side]=new Candidate{Player=player,Side=side,Part=part,Target=target,Body=other,Point=point,Normal=collision.GetContact(c).normal,Direction=direction,Distance=distance,EndDistance=endDistance,Closing=closing,SweptClosing=sweptClosing,IncomingClosing=incomingClosing};
                 }
             }
         }
@@ -403,9 +445,9 @@ namespace ProjectHotfix.PhysicsJump
         private bool UncountedTarget(int p)=>_pair.Players[p].Rig!=null&&_pair.Players[p].Rig.isActiveAndEnabled&&_pair.Players[p].Rig.KnockedDown;
         // A fist meeting a body that is down (its knockdown ragdoll, not the standing links): the striking end
         // closing on it is an uncounted hit candidate (RisingHit). Simpler than the standing gate: no swept pose history.
-        private void RisingContact(int player,Rigidbody own,Rigidbody other,Collision collision)
+        private void RisingContact(int player,int target,Rigidbody own,Rigidbody other,Collision collision)
         {
-            var ownRig=_pair.Players[player].Rig;var targetRig=_pair.Players[1-player].Rig;
+            var ownRig=_pair.Players[player].Rig;var targetRig=_pair.Players[target].Rig;
             if(!_pair.KnockdownBodies(targetRig).Contains(other))return;
             for(var side=0;side<2;side++)
             {
@@ -420,7 +462,7 @@ namespace ProjectHotfix.PhysicsJump
                     if(closing<MinimumClosingSpeed){RejectedMotion++;continue;}
                     var previous=_candidates[player,side];
                     if(previous==null||distance<previous.Distance)
-                        _candidates[player,side]=new Candidate{Player=player,Side=side,Part=-1,Body=other,Point=contact.point,Normal=contact.normal,Direction=incoming.sqrMagnitude>.0001f?incoming.normalized:_forward[player],Distance=distance,EndDistance=distance,Closing=closing,SweptClosing=closing,IncomingClosing=closing};
+                        _candidates[player,side]=new Candidate{Player=player,Side=side,Part=-1,Target=target,Body=other,Point=contact.point,Normal=contact.normal,Direction=incoming.sqrMagnitude>.0001f?incoming.normalized:_forward[player],Distance=distance,EndDistance=distance,Closing=closing,SweptClosing=closing,IncomingClosing=closing};
                 }
             }
         }
@@ -441,14 +483,14 @@ namespace ProjectHotfix.PhysicsJump
         public void AfterPhysics()
         {
             _feedback.AdvanceTick();
-            for(var p=0;p<2;p++)DetectJumpKick(p);
-            for(var player=0;player<2;player++)for(var side=0;side<2;side++)
+            for(var p=0;p<_count;p++)DetectJumpKick(p);
+            for(var player=0;player<_count;player++)for(var side=0;side<2;side++)
             {
                 if(_blocked[player,side]&&!_pair.Suppressed&&Available(player,side)&&CanHit(player,side))
                 {_pair.Players[player].Rig.ReceivePunchImpact(side,true);BlockedContacts++;}
                 _blocked[player,side]=false;
-                var hit=_candidates[player,side];_candidates[player,side]=null;var target=1-player;
-                if(hit==null||_pair.Suppressed||!Available(player,side)||!ActorAvailable(target)&&!UncountedTarget(target)||hit.Body==null||hit.Body.isKinematic||_threshold[target]||!CanHit(player,side))continue;
+                var hit=_candidates[player,side];_candidates[player,side]=null;if(hit==null)continue;var target=hit.Target;
+                if(_pair.Suppressed||!Available(player,side)||!ActorAvailable(target)&&!UncountedTarget(target)||hit.Body==null||hit.Body.isKinematic||_threshold[target]||!CanHit(player,side))continue;
                 if(_time<_breakGraceEnd[target]&&ActorAvailable(target))continue;
                 if(!_states[player].TryConfirmHit(side,target+1))continue;
                 var action=_states[player].ActionId(side);
@@ -457,6 +499,7 @@ namespace ProjectHotfix.PhysicsJump
                 var targetKnockdown=_pair.Players[target].Rig.Knockdown;
                 var downCount=targetKnockdown!=null?targetKnockdown.Down.State.DownCount:0u;
                 var result=_scores[target].Receive(_generation,player+1,action,false,region,downCount);if(result==PunchDownResult.Rejected)continue;
+                _pair.HitHanging(target);
                 // A rig with a knockdown ragdoll goes down now (PRD 4.5): the accumulation is consumed and
                 // the threshold drops with DownCount. Without one, the request is only recorded.
                 // Just after standing up the threshold is held, not spent: the next hit after the protection downs.
@@ -520,14 +563,14 @@ namespace ProjectHotfix.PhysicsJump
                 {
                     targetRig.AddWobble(WobblePerHit*Mathf.Lerp(.7f,1.2f,power),hit.Direction);Interrupt(target);
                     var attackerRig=_pair.Players[player].Rig;
-                    if(_time-_lastLanded[target]<=DoubleHitWindow&&!attackerRig.RagdollActive)
+                    if(_time-_lastLanded[target]<=DoubleHitWindow&&_lastLandedOn[target]==player&&!attackerRig.RagdollActive)
                     {
                         var apart=Vector3.ProjectOnPlane(targetRig.Actor.Motor.Body.position-attackerRig.Actor.Motor.Body.position,Vector3.up);
                         if(apart.sqrMagnitude>1e-6f){apart.Normalize();targetRig.NudgeFromRoom(apart,DoubleHitSpeed);attackerRig.NudgeFromRoom(-apart,DoubleHitSpeed);}
                         targetRig.AddWobble(1,apart);attackerRig.AddWobble(1,-apart);
                         doubleHit=true;DoubleHits++;_lastLanded[target]=double.NegativeInfinity;
                     }
-                    else _lastLanded[player]=_time;
+                    else{_lastLanded[player]=_time;_lastLandedOn[player]=target;}
                 }
                 _feedback.Confirm(region==PunchHitRegion.Head,_pair.ReadKeyboard&&!_pair.ManualStep,_pair.View,_pair.Players[player].Rig,targetRig,hit.Point,hit.Direction,lucky||doubleHit?strength*1.5f:strength);
                 _hits.Add(new Hit{tick=_pair.Tick,action=action,attacker=player,target=target,side=side,points=region==PunchHitRegion.Head?2:1,total=pointsAtHit,region=region.ToString(),part=hit.Body.name,position=hit.Point,normal=hit.Normal,strikeDirection=hit.Direction,sourceAge=(float)_states[player].SourcePunchAge(side),tipDistance=hit.Distance,endTipDistance=hit.EndDistance,closingSpeed=hit.Closing,impulse=impulse,bodyImpulse=bodyImpulse,sweptClosingSpeed=hit.SweptClosing,incomingClosingSpeed=hit.IncomingClosing,chainBreak=chainBreak,lucky=lucky,doubleHit=doubleHit});
@@ -536,7 +579,7 @@ namespace ProjectHotfix.PhysicsJump
         }
         private void RisingHit(int player,int side,Candidate hit,PunchHitRegion region,ulong action)
         {
-            var target=1-player;var targetRig=_pair.Players[target].Rig;var power=Mathf.InverseLerp(.35f,3.5f,hit.Closing);
+            var target=hit.Target;var targetRig=_pair.Players[target].Rig;var power=Mathf.InverseLerp(.35f,3.5f,hit.Closing);
             var lying=!targetRig.GettingUp;var scale=lying?1:RisingHitScale;
             var impulse=Mathf.Min(MaximumPartImpulse,hit.Body.mass*Mathf.Lerp(PartSpeedMin,PartSpeedMax,power))*scale;
             hit.Body.AddForceAtPosition(hit.Direction*impulse,hit.Point,ForceMode.Impulse);
@@ -560,11 +603,22 @@ namespace ProjectHotfix.PhysicsJump
         // A running dropkick's feet met the opponent (ActiveGrabPairReview.Dropkick). Stronger than any punch:
         // a standing target is knocked down along the kick, a body already down is shoved further.
         public float DropkickKnockback=2.6f,DropkickLift=.6f;
+        // The form a pair used (the other player): the player the part belongs to, or the one this player is dealing with.
         public void ConfirmDropkick(int player,Rigidbody part,Vector3 point,Vector3 direction,float closing)
         {
-            var target=1-player;var targetRig=_pair.Players[target].Rig;
+            var target=_pair.Opponent(player);
+            for(var t=0;t<_count;t++)
+            {
+                var rig=_pair.Players[t].Rig;if(t==player||rig==null||!rig.isActiveAndEnabled)continue;
+                if(part==rig.Actor.Motor.Body||rig.Links.Any(l=>l.Body==part)||rig.RagdollActive&&_pair.KnockdownBodies(rig).Contains(part))target=t;
+            }
+            ConfirmDropkick(player,target,part,point,direction,closing);
+        }
+        public void ConfirmDropkick(int player,int target,Rigidbody part,Vector3 point,Vector3 direction,float closing)
+        {
+            var targetRig=_pair.Players[target].Rig;
             if(_pair.Suppressed||targetRig==null||!targetRig.isActiveAndEnabled)return;
-            var rising=targetRig.GettingUp;
+            var rising=targetRig.GettingUp;_pair.HitHanging(target);
             var flat=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
             var strength=Mathf.Lerp(.85f,1.2f,Mathf.InverseLerp(1,4,closing));
             var shove=flat*DropkickKnockback*strength+Vector3.up*DropkickLift;
@@ -578,13 +632,13 @@ namespace ProjectHotfix.PhysicsJump
         }
         public void Suppress()
         {
-            _edges.Clear();Array.Clear(_candidates,0,_candidates.Length);Array.Clear(_blocked,0,_blocked.Length);for(var p=0;p<2;p++){if(_kickAge[p]>=0&&_pair.Players[p].Rig!=null){_pair.Players[p].Rig.Actor.Pose.KickWeight=0;_pair.Players[p].Rig.KickLean=0;}_kickAge[p]=-1;_states[p].Suppress();for(var side=0;side<2;side++)_pair.Players[p].Rig.CancelPunchReference(side);_pair.Players[p].Rig.ClearImpactReaction();}
+            _edges.Clear();Array.Clear(_candidates,0,_candidates.Length);Array.Clear(_blocked,0,_blocked.Length);for(var p=0;p<_count;p++){if(_kickAge[p]>=0&&_pair.Players[p].Rig!=null){_pair.Players[p].Rig.Actor.Pose.KickWeight=0;_pair.Players[p].Rig.KickLean=0;}_kickAge[p]=-1;_states[p].Suppress();for(var side=0;side<2;side++)_pair.Players[p].Rig.CancelPunchReference(side);_pair.Players[p].Rig.ClearImpactReaction();}
         }
         public void Reset()
         {
             Suppress();_generation++;_hits.Clear();BlockedContacts=ChainBreaks=HookHits=Kicks=KickHits=Interrupts=LuckyHits=DoubleHits=ThresholdRequests=RejectedMotion=RejectedGlancing=RejectedOutsideTip=PhysicalContactsInWindow=0;
             if(_feedback!=null)_feedback.Clear();
-            for(var p=0;p<2;p++){_states[p].Reset();_scores[p].Reset(_generation);_threshold[p]=false;_lastHitTime[p]=_breakGraceEnd[p]=_lastLanded[p]=double.NegativeInfinity;_comboHits[p]=0;}
+            for(var p=0;p<_count;p++){_states[p].Reset();_scores[p].Reset(_generation);_threshold[p]=false;_lastHitTime[p]=_breakGraceEnd[p]=_lastLanded[p]=double.NegativeInfinity;_lastLandedOn[p]=-1;_comboHits[p]=0;}
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,6 +23,37 @@ namespace ProjectHotfix.PhysicsJump
         // 66 deg. Damped on the root's own rate at any higher gain it swung ±35 deg every tick: the 8 kg root rattles on
         // its joints about the heavier trunk and arms, so the damping reads the whole body's yaw rate (BodyYawRate).
         public float LookTurnStiffness=250f,LookTurnDamping=32f,LookTurnMaxAcceleration=600f;
+        // Looking around while it cannot act (2026-11-11 review: "쓰러졌을때 자유럽게 카메라를 돌려서 볼 수 있게"): knocked
+        // down, tumbling or getting up, the view lets go of the shoulder and orbits the body where it lies, from further
+        // out and with the pitch nearly free (up from the floor at whoever stands over it, or straight down on itself).
+        // Out of the round it does the same about a player still in it; a click moves on to the next. The body does not
+        // turn with the view while down (it never did: MovePlayer is not run for a limp body).
+        public float FreeViewDistance=2.8f,FreeViewPitchMin=-50f,FreeViewPitchMax=85f,FreeViewLyingHeight=.4f,FreeViewStandingHeight=.9f,FreeViewBlendSeconds=.3f,FreeViewFollowSeconds=.12f;
+        public float FreeViewWeight {get;private set;}
+        private float _freeViewHeight=-1;private int _spectate=-1;
+        // The player the camera frames: player 1, or once it is out the one being watched.
+        public int ViewIndex
+        {
+            get
+            {
+                if(Players==null||!Players[0].Out)return 0;
+                if(_spectate<=0||_spectate>=Players.Length||Players[_spectate].Out)_spectate=Array.FindIndex(Players,p=>!p.Out);
+                return _spectate<0?0:_spectate;
+            }
+        }
+        public void CycleSpectate()
+        {
+            if(Players==null||!Players[0].Out)return;
+            for(var step=1;step<=Players.Length;step++){var next=(Mathf.Max(0,_spectate)+step)%Players.Length;if(!Players[next].Out){_spectate=next;return;}}
+        }
+        private bool FreeView
+        {
+            get
+            {
+                if(Players[0].Out)return true;
+                var rig=Players[0].Rig;return rig.RagdollActive&&!rig.Dropkicking&&!rig.ClimbingRagdoll;
+            }
+        }
         public float LookYaw {get;private set;}
         public float LookPitch {get;private set;}=12f;
         private float _previousLookYaw,_previousLookPitch,_lookYawRate,_cameraDistanceNow=-1;
@@ -45,7 +77,10 @@ namespace ProjectHotfix.PhysicsJump
             _previousLookYaw=LookYaw;_previousLookPitch=LookPitch;
             _lookMoved=mouseDelta.sqrMagnitude>0;
             LookYaw+=mouseDelta.x*LookSensitivity;
-            LookPitch=Mathf.Clamp(LookPitch-mouseDelta.y*LookSensitivity,LookPitchMin,LookPitchMax);
+            // The free view's wider pitch comes in and goes out with it: standing again the view is eased back inside the
+            // shoulder camera's range.
+            FreeViewWeight=Mathf.MoveTowards(FreeViewWeight,_lookStarted&&Players!=null&&FreeView?1:0,seconds/Mathf.Max(.01f,FreeViewBlendSeconds));
+            LookPitch=Mathf.Clamp(LookPitch-mouseDelta.y*LookSensitivity,Mathf.Lerp(LookPitchMin,FreeViewPitchMin,FreeViewWeight),Mathf.Lerp(LookPitchMax,FreeViewPitchMax,FreeViewWeight));
             _lookYawRate=(LookYaw-_previousLookYaw)*Mathf.Deg2Rad/Mathf.Max(1e-4f,seconds);
         }
         private void StartLook()
@@ -100,9 +135,16 @@ namespace ProjectHotfix.PhysicsJump
         // After the step: the root's position for the camera's render interpolation.
         private void TrackCameraRoot()
         {
-            if(!ThirdPerson||Players==null||!Active(Players[0]))return;
+            if(!ThirdPerson||Players==null)return;
+            var view=Players[ViewIndex];if(!Active(view))return;
             if(!_lookStarted)StartLook();
-            _previousRoot=_currentRoot;_currentRoot=Players[0].Rig.Actor.Motor.Body.position;
+            // The free view trails the body (a limp root rolls and bounces; a watched player is glided to), the shoulder
+            // camera is fixed to it.
+            var root=view.Rig.Actor.Motor.Body.position;
+            var follow=Mathf.Lerp(1,1-Mathf.Exp(-_stepSeconds/Mathf.Max(.01f,FreeViewFollowSeconds)),FreeViewWeight);
+            _previousRoot=_currentRoot;_currentRoot=Vector3.Lerp(_currentRoot,root,follow);
+            var height=view.Rig.RagdollActive&&!view.Rig.Dropkicking?FreeViewLyingHeight:FreeViewStandingHeight;
+            _freeViewHeight=_freeViewHeight<0?height:Mathf.MoveTowards(_freeViewHeight,height,_stepSeconds*2f);
         }
         private void FrameThirdPerson(float alpha)
         {
@@ -110,17 +152,18 @@ namespace ProjectHotfix.PhysicsJump
             View.orthographic=false;View.fieldOfView=CameraFieldOfView;View.nearClipPlane=.03f;
             var yaw=Mathf.LerpAngle(_previousLookYaw,LookYaw,alpha);var pitch=Mathf.Lerp(_previousLookPitch,LookPitch,alpha);
             var rotation=Quaternion.Euler(pitch,yaw,0);
-            var root=Vector3.Lerp(_previousRoot,_currentRoot,alpha);var head=root+Vector3.up*CameraHead;
+            var free=FreeViewWeight;var freeHeight=_freeViewHeight<0?FreeViewStandingHeight:_freeViewHeight;
+            var root=Vector3.Lerp(_previousRoot,_currentRoot,alpha);var head=root+Vector3.up*Mathf.Lerp(CameraHead,freeHeight*.5f,free);
             var back=rotation*Vector3.back;
             _cameraIgnore.Clear();
-            var rig=Players[0].Rig;_cameraIgnore.Add(rig.Actor.Motor.Body);foreach(var link in rig.Links)_cameraIgnore.Add(link.Body);
+            var rig=Players[ViewIndex].Rig;_cameraIgnore.Add(rig.Actor.Motor.Body);foreach(var link in rig.Links)_cameraIgnore.Add(link.Body);
             if(rig.Knockdown!=null)foreach(var body in KnockdownBodies(rig))_cameraIgnore.Add(body);
             // The pivot: from inside the head up and over the shoulder, kept short of anything in the way.
-            var shoulder=root+Vector3.up*CameraPivotHeight+Quaternion.Euler(0,yaw,0)*Vector3.right*CameraShoulder-head;
+            var shoulder=root+Vector3.up*Mathf.Lerp(CameraPivotHeight,freeHeight,free)+Quaternion.Euler(0,yaw,0)*Vector3.right*(CameraShoulder*(1-free))-head;
             var pivot=head+shoulder.normalized*CameraClear(head,shoulder.normalized,shoulder.magnitude);
             // Pulled in at once in front of whatever is between (walls, the floor looking up, the other player), let out
             // again at CameraReturnSpeed: the character is always in view.
-            var reach=Mathf.Max(CameraMinimumDistance,CameraClear(pivot,back,CameraDistance));
+            var reach=Mathf.Max(CameraMinimumDistance,CameraClear(pivot,back,Mathf.Lerp(CameraDistance,FreeViewDistance,free)));
             var dt=Mathf.Max(0,Time.unscaledDeltaTime);
             _cameraDistanceNow=_cameraDistanceNow<0||reach<_cameraDistanceNow?reach:Mathf.MoveTowards(_cameraDistanceNow,reach,CameraReturnSpeed*dt);
             View.transform.SetPositionAndRotation(pivot+back*_cameraDistanceNow,rotation);

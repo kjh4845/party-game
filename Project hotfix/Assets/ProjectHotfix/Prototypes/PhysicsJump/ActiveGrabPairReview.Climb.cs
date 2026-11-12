@@ -14,12 +14,80 @@ namespace ProjectHotfix.PhysicsJump
     // the wall jump goes higher and in over it (WallJump); let go as it leaves and move in, and it lands on the top.
     public sealed partial class ActiveGrabPairReview
     {
-        public float JumpSpeed=2.6f,ClimbMinimumHeight=.3f,ClimbReach=.8f;
+        public float JumpSpeed=2.6f,ClimbMinimumHeight=.3f,ClimbReach=.8f,ClimbFallCatch=1f;
         private readonly Collider[] _climbProbe=new Collider[64];
         private readonly RaycastHit[] _groundHits=new RaycastHit[8];
 
         private bool Climbable(Player owner,Collider collider)=>collider!=null&&collider.enabled&&!collider.isTrigger&&collider.attachedRigidbody==null
-            &&collider.bounds.max.y>owner.Rig.Actor.Motor.Body.position.y+ClimbMinimumHeight;
+            &&collider.bounds.max.y>owner.Rig.Actor.Motor.Body.position.y+ClimbMinimumHeight&&Grippable(collider);
+        // Level geometry a hand may hold: not marked ReviewNoGrip (on it or a parent), and a shape the nearest point and
+        // the top can be asked of (a concave mesh collider answers neither).
+        private static bool Grippable(Collider collider)=>!(collider is MeshCollider mesh&&!mesh.convex)&&collider.GetComponentInParent<ReviewNoGrip>()==null;
+        // The wall's top over a point on its face: straight down onto it from above, ClimbTopInset in from the face. The
+        // collider's bounds gave the highest point of the whole shape, so on a sloped or stepped block (and any block
+        // turned off the axes) a hold far below "the top" counted as holding it, or the real edge was never reached for
+        // (2026-11-11). No surface under the ray (a face thinner than the inset): the bounds, as before.
+        public float ClimbTopInset=.04f;
+        private float TopAbove(Collider wall,Vector3 point,Vector3 inward)
+        {
+            var bounds=wall.bounds;inward.y=0;
+            var from=point+(inward.sqrMagnitude>1e-6f?inward.normalized*ClimbTopInset:Vector3.zero);from.y=bounds.max.y+.05f;
+            return wall.Raycast(new Ray(from,Vector3.down),out var hit,bounds.size.y+.1f)?hit.point.y:bounds.max.y;
+        }
+        // Falling with nothing to land on within DropDepth below (off a platform's edge, over a gap): a press is a grab at
+        // once, as on a wall just let go of (2026-11-11: pushed off an edge every press was a jump kick, the kick took
+        // the press and the hands never reached for the side going past; recovery worked in 3 of 32 falls). A jump on the
+        // floor or off a low ledge still kicks.
+        public float DropDepth=1f;
+        private readonly bool[] _overDrop=new bool[MaxPlayers];
+        public bool OverDrop(int index)=>_overDrop[index];
+        // PARTY_CLIMB_TUNE=hang seconds,drift brake,fall catch speed,drop depth overrides for review comparisons.
+        private bool _climbTuneRead;
+        private void UpdateOverDrop()
+        {
+            if(!_climbTuneRead)
+            {
+                _climbTuneRead=true;var tune=System.Environment.GetEnvironmentVariable("PARTY_CLIMB_TUNE");
+                if(!string.IsNullOrEmpty(tune))
+                {
+                    var v=System.Array.ConvertAll(tune.Split(','),t=>float.Parse(t,System.Globalization.CultureInfo.InvariantCulture));
+                    HangSeconds=v[0];if(v.Length>1)ClimbDriftBrake=v[1];if(v.Length>2)ClimbFallCatch=v[2];if(v.Length>3)DropDepth=v[3];
+                }
+            }
+            for(var p=0;p<Players.Length;p++)
+            {
+                var player=Players[p];_overDrop[p]=false;
+                if(DropDepth<=0||!Active(player)||player.Rig.RagdollActive||player.Rig.Supported)continue;
+                var body=player.Rig.Actor.Motor.Body;var ground=false;
+                var count=gameObject.scene.GetPhysicsScene().SphereCast(body.position+Vector3.up*.15f,.1f,Vector3.down,_groundHits,DropDepth+.15f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                // Only level geometry is somewhere to land: another player below is not.
+                for(var i=0;i<count;i++)if(_groundHits[i].rigidbody==null){ground=true;break;}
+                _overDrop[p]=!ground;
+            }
+        }
+        // ---- Hang budget ----
+        // A wall is held for HangSeconds in all, feet off the ground; standing on anything fills it again (2026-11-11
+        // review: a climber's grip was exempt from grip stress and hung for ever, so the side of a platform was a place to
+        // sit out the round). A jump up the wall does not fill it. Over the last HangShake seconds the body trembles on its
+        // arms; spent, the hands let go and take no hold until the feet are down. A hit on a hanging player takes
+        // HangHitCost off (PhysicalPunchReview). Open (2026-11-12): a punch from the top seldom reaches a hanging player
+        // (its head is ~.3 m above the edge, .4 m out; one of two runs landed its first punch, the other missed 7 of 7,
+        // and aiming the low strike at the head did no better, 2 of 23), so the cost rarely comes into play yet.
+        public float HangSeconds=4f,HangShake=1f,HangHitCost=1.5f,HangShakeAmplitude=.012f,HangShakeRate=9f;
+        public bool Hanging(int index){var player=Players[index];return Active(player)&&player.ClimbSession&&!player.Rig.RagdollActive&&!player.Rig.Supported&&(WallGrip(player,0)!=null||WallGrip(player,1)!=null);}
+        public void HitHanging(int index){if(HangSeconds>0&&Hanging(index)){Players[index].HangLeft-=HangHitCost;Players[index].HangHits++;}}
+        private void StepHang(int index,float seconds)
+        {
+            var player=Players[index];
+            if(HangSeconds<=0||!player.HangReady){player.HangLeft=HangSeconds;player.HangReady=true;}
+            if(HangSeconds<=0)return;
+            if(player.Rig.Supported){player.HangLeft=HangSeconds;return;}
+            if(!Hanging(index))return;
+            player.HangLeft-=seconds;
+            if(player.HangLeft>0)return;
+            for(var side=0;side<2;side++)if(WallGrip(player,side)!=null)Release(index,side,"HangSpent",true);
+            player.HangDrops++;
+        }
 
         // Feet on anything solid (floor, ledge top), not a fixed floor height, and never the rig's own parts: its spine
         // link lagging into the cast as it jumped read as ground and ended a wall climb in mid-air (2026-10-25).
@@ -34,6 +102,7 @@ namespace ProjectHotfix.PhysicsJump
         private void RecordWorldContact(int player,Rigidbody ownBody,Collision collision)
         {
             var owner=Players[player];if(!Climbable(owner,collision.collider))return;
+            if(HangSeconds>0&&owner.HangReady&&owner.HangLeft<=0)return;
             // Rising from a jump the hands wait for the top of it: caught on the way up, the body went on up past the
             // holds and the arms folded down (2026-10-25 review).
             if(owner.ClimbSession&&!owner.Rig.Supported&&owner.Rig.Actor.Motor.Body.linearVelocity.y>ClimbCatchRise)return;
@@ -61,7 +130,15 @@ namespace ProjectHotfix.PhysicsJump
         private void AcquireWorld(int player,int side,Touch touch)
         {
             var owner=Players[player];var hand=owner.Hands[side];
-            if(Vector3.Distance(owner.Rig.HandPosition(side),touch.LocalPoint)>PalmContactRadius+.005f)return;
+            // The hold is where the palm is on the wall now, not where it touched a tick ago: sliding down the face in a
+            // fall the hand had moved on by its speed (6 cm a tick at 3.6 m/s, the whole palm radius) and the touch was
+            // thrown away (2026-11-11). The wall does not move, so the nearest point of it is the same contact.
+            var at=touch.Collider.ClosestPoint(owner.Rig.HandPosition(side));
+            if(Vector3.Distance(owner.Rig.HandPosition(side),at)>PalmContactRadius+.005f||at.y<owner.Rig.Actor.Motor.Body.position.y+ClimbMinimumHeight)
+            {
+                if(Vector3.Distance(owner.Rig.HandPosition(side),touch.LocalPoint)>PalmContactRadius+.005f)return;
+            }
+            else touch.LocalPoint=at;
             var body=owner.Rig.Find("Forearm_"+(side==0?"L":"R")).Body;var palm=owner.Rig.PalmCenter(side);
             var ownRadius=((CapsuleCollider)owner.Rig.Find("Forearm_"+(side==0?"L":"R")).Shape).radius;
             var span=Mathf.Max(ownRadius+.004f,Vector3.Distance(palm,touch.LocalPoint)+.002f);
@@ -84,7 +161,7 @@ namespace ProjectHotfix.PhysicsJump
             _connections.Add(connection);SharedConnectionsCreated++;
             hand.Connection=connection;hand.TargetBody=null;hand.TargetCollider=touch.Collider;hand.TargetRig=null;
             hand.Phase=HandPhase.Holding;hand.Stress.Reset();owner.Acquisitions++;
-            PhysicalPunches?.Acquired(player,side);
+            PhysicalPunches?.Acquired(player,side,-1);
             BeginClimb(owner,touch.Collider,touch.LocalPoint);
         }
 
@@ -102,7 +179,7 @@ namespace ProjectHotfix.PhysicsJump
             {
                 var collider=_climbProbe[i];if(!Climbable(owner,collider))continue;
                 var candidate=collider.ClosestPoint(query);if(candidate.y<body.position.y+ClimbMinimumHeight)continue;
-                var distance=(candidate-shoulder).sqrMagnitude;if(distance<best){best=distance;top=collider.bounds.max.y;ledge=collider;}
+                var distance=(candidate-shoulder).sqrMagnitude;if(distance<best){best=distance;top=TopAbove(collider,candidate,candidate-shoulder);ledge=collider;}
             }
             if(ledge==null||best>ClimbReach*ClimbReach)return false;
             // The edge nearest the shoulder at the top's height (on the climber's side of the ledge).
@@ -111,7 +188,11 @@ namespace ProjectHotfix.PhysicsJump
             // A wall too tall to reach the top of: straight ahead to its face at ClimbChest, where the hands meet a standing
             // player's chest (2026-10-25 review: the hands went up over the head). Rising from a jump the hand waits
             // ClimbReachClear off the face until the top of it.
-            if(edge.y>shoulder.y+.40f)
+            // Falling, the hands go to the face as soon as there is face at chest height: reaching up for an edge the body
+            // is dropping away from never got there (2026-11-11: falling past a platform's edge with the hands out, no
+            // catch between .5 and 1 m below it; the catches came only once the edge was out of the arms' reach above).
+            var falling=!rig.Supported&&body.linearVelocity.y<-ClimbFallCatch&&edge.y>body.position.y+ClimbChest+.05f;
+            if(edge.y>shoulder.y+.40f||falling)
             {
                 var ahead=Vector3.ProjectOnPlane(body.rotation*Vector3.forward,Vector3.up).normalized;
                 point=ledge.ClosestPoint(new Vector3(shoulder.x,body.position.y+ClimbChest,shoulder.z)+ahead*.3f+away)-away*.02f;
@@ -186,11 +267,11 @@ namespace ProjectHotfix.PhysicsJump
         // toward it (full from ClimbTopStickFull). Held on, the arms stop it at their length: the player has to let go
         // as it leaves.
         public float ClimbTopHold=.15f,ClimbTopClear=.17f,ClimbTopJumpIn=1.4f,ClimbTopSteerSeconds=.2f,ClimbTopStickFull=.5f;
-        private bool HoldingTop(Player player)=>player.ClimbWall!=null&&new[]{WallGrip(player,0),WallGrip(player,1)}.Any(g=>g!=null&&g.PointB.y>player.ClimbWall.bounds.max.y-ClimbTopHold);
+        private bool HoldingTop(Player player)=>player.ClimbWall!=null&&new[]{WallGrip(player,0),WallGrip(player,1)}.Any(g=>g!=null&&g.PointB.y>TopAbove(player.ClimbWall,g.PointB,-player.ClimbNormal)-ClimbTopHold);
         private void WallJump(Player player)
         {
             var rig=player.Rig;var top=player.ClimbTopJump;player.ClimbTopJump=false;
-            var rise=top&&player.ClimbWall!=null?player.ClimbWall.bounds.max.y+ClimbTopClear-rig.Actor.Motor.Body.position.y:0;
+            var rise=top&&player.ClimbWall!=null?TopAbove(player.ClimbWall,player.ClimbWallPoint,-player.ClimbNormal)+ClimbTopClear-rig.Actor.Motor.Body.position.y:0;
             var up=Mathf.Max(WallJumpSpeed,Mathf.Sqrt(2*Physics.gravity.magnitude*Mathf.Max(0,rise)));
             foreach(var part in rig.Links.Select(l=>l.Body).Append(rig.Actor.Motor.Body))
             {var v=part.linearVelocity;if(v.y<up)v.y=up;part.linearVelocity=v;}
@@ -235,12 +316,13 @@ namespace ProjectHotfix.PhysicsJump
             if(player.ClimbJumpAge>=0)
             {
                 player.ClimbJumpAge+=seconds;
-                if(player.ClimbJumpAge<WallJumpFree&&body.linearVelocity.y>0)return;
+                if(player.ClimbJumpAge<WallJumpFree&&body.linearVelocity.y>0){BrakeWallDrift(player);return;}
                 player.ClimbJumpAge=-1;player.ClimbPullReady=false;
             }
             var points=new[]{WallGrip(player,0),WallGrip(player,1)}.Where(g=>g!=null).Select(g=>g.PointB).ToArray();
             if(points.Length==0)
             {
+                BrakeWallDrift(player);
                 // Let go during the crouch: it goes on crouching where it hung.
                 if(player.ClimbWindup>=0&&player.ClimbHangValid)SteerClimber(rig,player.ClimbHangGoal-Vector3.up*ClimbWindupDip*WindupWeight(player),true);
                 return;
@@ -258,8 +340,34 @@ namespace ProjectHotfix.PhysicsJump
             // The crouch before a wall jump dips the hanging body ClimbWindupDip.
             if(player.ClimbWindup>=0&&!standing)hang.y-=ClimbWindupDip*WindupWeight(player);
             SteerClimber(rig,hang,!standing);
+            // The last of the hang: the whole body trembles in and out on its arms, more as it runs out.
+            if(!standing&&HangSeconds>0&&HangShake>0&&player.HangLeft<HangShake)
+            {
+                var weight=1-Mathf.Clamp01(player.HangLeft/HangShake);var w=2*Mathf.PI*HangShakeRate;
+                var shake=(normal*Mathf.Sin(w*player.HangLeft)+Vector3.up*(.5f*Mathf.Sin(1.7f*w*player.HangLeft)))*(HangShakeAmplitude*weight*w*w);
+                body.AddForce(shake*body.mass,ForceMode.Force);foreach(var link in rig.Links)link.Body.AddForce(shake*link.Body.mass,ForceMode.Force);
+            }
         }
         public float WallJumpFree=.35f;
+        // Let go on the wall, the body does not drift out from it: any speed away from the face is braked (ClimbDriftBrake,
+        // m/s²), unless the player is steering away. The holding arms push the body out as a wall jump leaves (the hold
+        // stays, the body rises toward it), and each jump of a climb ended further out (.34, .39, .47 m) until the hands
+        // could not reach the face to grab again (2026-11-11: a climber caught 1 m down fell after its first jump). Never
+        // a pull toward the wall: going in over the top is still the player's. Only from ClimbDriftSlack past the hang's
+        // own standoff: braked at any distance the body crept 1-2 cm closer in than it hangs, and from there the top
+        // edge met the forearm instead of the palm (the 1.6 m wall capture missed its catch at the top of the third jump).
+        public float ClimbDriftBrake=10f,ClimbDriftSlack=.03f;
+        private void BrakeWallDrift(Player player)
+        {
+            var rig=player.Rig;if(ClimbDriftBrake<=0||rig.Supported||WallGrip(player,0)!=null||WallGrip(player,1)!=null)return;
+            var normal=player.ClimbNormal;var input=Suppressed?Vector2.zero:Vector2.ClampMagnitude(player.Move,1);
+            if(Vector3.Dot(new Vector3(input.x,0,input.y),normal)>.2f)return;
+            var body=rig.Actor.Motor.Body;if(Vector3.Dot(body.position-player.ClimbWallPoint,normal)<ClimbStandoff+ClimbDriftSlack)return;
+            var momentum=body.mass*body.linearVelocity;foreach(var link in rig.Links)momentum+=link.Body.mass*link.Body.linearVelocity;
+            var outward=Vector3.Dot(momentum/rig.TotalMass,normal);if(outward<=0)return;
+            var accel=-normal*Mathf.Min(outward/Time.fixedDeltaTime,ClimbDriftBrake);
+            body.AddForce(accel*body.mass,ForceMode.Force);foreach(var link in rig.Links)link.Body.AddForce(accel*link.Body.mass,ForceMode.Force);
+        }
         // ---- Legs (presentation, ProceduralJumpPose) ----
         // A wall jump (2026-10-25 review: the knees stayed folded in the air and folded more on the jump, nothing showed
         // the push): hanging, the knees a little bent (ClimbHangTuck) and the feet toward the wall; the press of Space
@@ -342,7 +450,7 @@ namespace ProjectHotfix.PhysicsJump
             // Above the wall's top there is no face to keep off (kept off it going over the top, the hands folded back to
             // the chest).
             var off=Vector3.Dot(target-player.ClimbWallPoint,player.ClimbNormal);
-            if(off<ClimbReachClear&&(player.ClimbWall==null||target.y<player.ClimbWall.bounds.max.y+.05f))target+=player.ClimbNormal*(ClimbReachClear-off);
+            if(off<ClimbReachClear&&(player.ClimbWall==null||target.y<TopAbove(player.ClimbWall,player.ClimbWallPoint,-player.ClimbNormal)+.05f))target+=player.ClimbNormal*(ClimbReachClear-off);
             return true;
         }
     }

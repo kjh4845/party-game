@@ -39,8 +39,14 @@ namespace ProjectHotfix.PhysicsJump
         private float _runArmDrive;
         // Walk arm swing at fighting range (set by the pair from the opponent's distance, 0..1). A punch thrown
         // from an arm swung back arrives late (2026-10-20: one of three head strikes missed its window), so
-        // near the opponent the walking arms stay ready. The run's pumping arms are unaffected.
+        // near the opponent the walking arms stay ready.
+        // 2026-11-11: the run's pumping arms too (RunArmsReady). A punch pressed while running in from .6 m or nearer
+        // missed whenever that arm was at the front of its pump (bent up before the chest): from there the close hook
+        // swept past the opponent, while the same press with the arm behind landed (sweep over two start distances: the
+        // misses followed the arm's phase, not the hand). Inside the same range the run's arms now come down ready as
+        // the walk's do; the legs and the lean keep running.
         public float WalkArmSwingScale = 1f;
+        public bool RunArmsReady = true;
         private float _walkSwingScale = 1f;
 
         // r43 interaction rig only. Run: half the walk-candidate cadence at the same speed, so each stride is
@@ -90,8 +96,10 @@ namespace ProjectHotfix.PhysicsJump
             }
             _runArmDrive = run * gait;
             if (gait < .01f) return;
-            var swing = Mathf.Lerp(WalkArmSwing * _walkSwingScale, RunArmSwing, run) * gait;
-            var elbow = Mathf.Lerp(WalkElbow * _walkSwingScale, RunElbow, run) * gait;
+            // How much of the run is in the arms.
+            var armRun = RunArmsReady ? run * _walkSwingScale : run;
+            var swing = Mathf.Lerp(WalkArmSwing * _walkSwingScale, RunArmSwing, armRun) * gait;
+            var elbow = Mathf.Lerp(WalkElbow * _walkSwingScale, RunElbow, armRun) * gait;
             for (var side = 0; side < 2; side++)
             {
                 if (_punchReference[side] || _gripPosture[side] || _guardWeight[side] > 0) continue;
@@ -99,17 +107,17 @@ namespace ProjectHotfix.PhysicsJump
                 if (free <= 0) continue;
                 // Opposite the same-side foot: forward while that foot is back (its stride ~ cos of the contact phase).
                 // The run leads the arm phase a little: even the stronger drive trails the pump by ~45 deg.
-                var phase = Mathf.Repeat(pose.GaitPhase - .25f + side * .5f + .1f * run, 1f);
+                var phase = Mathf.Repeat(pose.GaitPhase - .25f + side * .5f + .1f * armRun, 1f);
                 var pump = -Mathf.Cos(phase * Mathf.PI * 2f);
-                var forwardSwing = (pump * swing * (pump > 0 ? Mathf.Lerp(1, RunArmForwardSwingShare, run) : 1) + RunArmForward * run * gait) * free;
+                var forwardSwing = (pump * swing * (pump > 0 ? Mathf.Lerp(1, RunArmForwardSwingShare, armRun) : 1) + RunArmForward * armRun * gait) * free;
                 var suffix = side == 0 ? "L" : "R";
                 var upper = Find("UpperArm_" + suffix); var forearm = Find("Forearm_" + suffix);
                 // Running, the upper arm is brought in toward the body (about the facing axis at the shoulder).
-                if (run * gait > .01f) SwingForward(upper.Goal, forward, forearm.Goal.position, side == 0 ? right : -right, RunArmTuck * run * gait * free);
+                if (armRun * gait > .01f) SwingForward(upper.Goal, forward, forearm.Goal.position, side == 0 ? right : -right, RunArmTuck * armRun * gait * free);
                 // Symmetric about the hanging arm: the hand comes up to the chest in front and passes the hip behind.
                 SwingForward(upper.Goal, upper.Goal.rotation * upper.Joint.axis, forearm.Goal.position, forward, forwardSwing);
-                var bend = (elbow + (RunElbowForward * Mathf.Max(0, pump) + RunElbowBack * Mathf.Max(0, -pump)) * run * gait) * free;
-                if (run * gait > .01f) PointForearmAhead(upper.Goal, forearm, GoalHand(side), forward, right, bend, RunArmTwistMax * run * gait * free);
+                var bend = (elbow + (RunElbowForward * Mathf.Max(0, pump) + RunElbowBack * Mathf.Max(0, -pump)) * armRun * gait) * free;
+                if (armRun * gait > .01f) PointForearmAhead(upper.Goal, forearm, GoalHand(side), forward, right, bend, RunArmTwistMax * armRun * gait * free);
                 SwingForward(forearm.Goal, forearm.Goal.rotation * forearm.Joint.axis, GoalHand(side), forward, bend);
             }
         }

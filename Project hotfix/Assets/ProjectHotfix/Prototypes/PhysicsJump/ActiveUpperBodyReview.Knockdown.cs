@@ -270,6 +270,14 @@ namespace ProjectHotfix.PhysicsJump
         }
 
         private bool _ignoreUpperArmTorso;
+        // Out of the round (ActiveGrabPairReview.Round): put back in its spawn pose and switched off. Switched on again
+        // every joint takes its reference from the pose it is in, so it comes back in that same pose, and Unity has dropped
+        // the collision-ignore pairs of every collider that was off.
+        public void SetOut(bool value)
+        {
+            if(value){ResetReview();gameObject.SetActive(false);return;}
+            gameObject.SetActive(true);ApplyCollisionIgnores();ResetReview();
+        }
         private void ApplyCollisionIgnores()
         {
             var baseShape = Actor.GetComponent<CapsuleCollider>();
