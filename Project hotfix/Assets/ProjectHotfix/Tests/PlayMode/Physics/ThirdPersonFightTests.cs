@@ -115,6 +115,40 @@ namespace ProjectHotfix.Physics.Tests
             yield return null;
         }
 
+        // 2026-11-12 ("가려지면 확대됐다가 원래크기로 돌아갔다가"): a body crossing the line to the camera for a moment does
+        // not move the view; one that stays there pulls it in without a jump; once clear the view waits, then eases back
+        // out. A wall still pulls it in within the frame.
+        [UnityTest] public IEnumerator CameraDoesNotPumpWhenABodyCrossesBehind()
+        {
+            Create(4);
+            float Reach(){_pair.Present(1);return Vector3.Distance(_pair.View.transform.position,Root.position+Vector3.up*_pair.CameraPivotHeight);}
+            for(var i=0;i<30;i++){Tick();Reach();}
+            var open=Reach();
+            var body=Block("Crossing body",Vector3.down*20,new Vector3(.4f,1.6f,.4f));body.AddComponent<Rigidbody>().isKinematic=true;
+            var behind=Root.position+Quaternion.Euler(0,_pair.LookYaw,0)*new Vector3(_pair.CameraShoulder,.9f,-1.1f);
+            void Place(bool there){body.transform.position=there?behind:Vector3.down*20;UnityEngine.Physics.SyncTransforms();}
+            // In the way for 4 ticks (a limb swinging through).
+            Place(true);var blip=open;for(var i=0;i<4;i++){Tick();blip=Mathf.Min(blip,Reach());}
+            Place(false);for(var i=0;i<30;i++){Tick();blip=Mathf.Min(blip,Reach());}
+            // In the way for a second.
+            Place(true);float last=Reach(),jump=0;for(var i=0;i<60;i++){Tick();var now=Reach();jump=Mathf.Max(jump,last-now);last=now;}
+            var held=last;
+            // Clear again: nothing moves during the wait, then it eases out and stops at the open distance.
+            Place(false);var waitTicks=Mathf.FloorToInt(_pair.CameraReturnDelay/Dt)-2;var waited=held;float peak=0,step=0;
+            for(var i=0;i<150;i++){Tick();var now=Reach();if(i<waitTicks)waited=Mathf.Max(waited,now);peak=Mathf.Max(peak,now);step=Mathf.Max(step,now-last);last=now;}
+            // A wall in the same place: in front of it in the same frame.
+            UnityEngine.Object.Destroy(body.GetComponent<Rigidbody>());yield return null;body.transform.localScale=new Vector3(3,2,.4f);Place(true);var walled=Reach();
+            Debug.Log($"TPS camera pump: open {open:F2} m; body in the way 4 ticks, nearest {blip:F2}; in the way 1 s, pulled to {held:F2} by at most {jump:F3} m a tick; clear, still {waited:F2} through the wait, back out to {last:F2} (peak {peak:F2}) by at most {step:F3} m a tick; wall {walled:F2}");
+            Assert.That(blip,Is.GreaterThan(open-.02f),"a body crossing for a moment does not pull the view in");
+            Assert.That(held,Is.LessThan(open-.5f),"a body that stays in the way does");
+            Assert.That(jump,Is.LessThan(_pair.CameraNarrowPullSpeed*Dt+.02f),"and the view closes on it, it does not jump");
+            Assert.That(waited,Is.LessThan(held+.02f),"clear again the view waits before going back out");
+            Assert.That(last,Is.EqualTo(open).Within(.03f),"then goes back to the open distance");
+            Assert.That(peak,Is.LessThan(open+.02f),"without overshooting it");
+            Assert.That(step,Is.LessThan(_pair.CameraReturnSpeed*Dt+.01f));
+            Assert.That(walled,Is.LessThan(open-.5f),"a wall pulls the view in at once");
+        }
+
         // Pressed together (spawned .24 m apart, the skins hold the roots at .27) the straight stroke ran past the body and
         // every punch missed; the hook lands with either hand at .27 and .30 m.
         [UnityTest] public IEnumerator CloseHookLandsWhenPressedTogether()

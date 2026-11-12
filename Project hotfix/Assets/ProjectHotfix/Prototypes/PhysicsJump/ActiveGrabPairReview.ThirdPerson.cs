@@ -23,6 +23,20 @@ namespace ProjectHotfix.PhysicsJump
         // 66 deg. Damped on the root's own rate at any higher gain it swung ±35 deg every tick: the 8 kg root rattles on
         // its joints about the heavier trunk and arms, so the damping reads the whole body's yaw rate (BodyYawRate).
         public float LookTurnStiffness=250f,LookTurnDamping=32f,LookTurnMaxAcceleration=600f;
+        // The view pumping in and out (2026-11-12 review: "가려지면 확대됐다가 원래크기로 돌아갔다가 … 너무 별로"): anything
+        // touching the 2.2 m line to the camera for one frame pulled the view in at once, and it started back out the
+        // next frame, so a post the view swept past or a body crossing behind zoomed it in and out over and over
+        // (measured on the old rule, sweeping past a .22 m post: 19 moves of over .25 m in 10 s, up to 1.19 m in one
+        // frame). It is still pulled in, but something narrow (a body: anything on a rigidbody; or level geometry
+        // thinner than CameraNarrowWidth either side of where it is touched: a post, a rail) has to stay in the way for
+        // CameraNarrowGrace before it counts, and the view then closes at CameraNarrowPullSpeed instead of jumping. A
+        // wall or the floor still pulls it in at once (waiting there would put the camera inside it). Once clear it
+        // stays in for CameraReturnDelay, so being covered again in that time is one stay and not another zoom, then
+        // eases out over CameraReturnSeconds (no faster than CameraReturnSpeed).
+        public float CameraReturnDelay=.35f,CameraReturnSeconds=.25f,CameraNarrowGrace=.5f,CameraNarrowPullSpeed=5f,CameraNarrowWidth=.45f;
+        private struct CameraBoom{public float Now,Hold,Rate,Blocked;}
+        private CameraBoom _boom=new CameraBoom{Now=-1},_shoulderBoom=new CameraBoom{Now=-1};
+        private ulong _cameraTick;
         // Looking around while it cannot act (2026-11-11 review: "쓰러졌을때 자유럽게 카메라를 돌려서 볼 수 있게"): knocked
         // down, tumbling or getting up, the view lets go of the shoulder and orbits the body where it lies, from further
         // out and with the pitch nearly free (up from the floor at whoever stands over it, or straight down on itself).
@@ -56,7 +70,7 @@ namespace ProjectHotfix.PhysicsJump
         }
         public float LookYaw {get;private set;}
         public float LookPitch {get;private set;}=12f;
-        private float _previousLookYaw,_previousLookPitch,_lookYawRate,_cameraDistanceNow=-1;
+        private float _previousLookYaw,_previousLookPitch,_lookYawRate;
         private bool _lookMoved,_lookStarted;
         private Vector3 _previousRoot,_currentRoot;
         private readonly RaycastHit[] _cameraHits=new RaycastHit[32];
@@ -160,18 +174,59 @@ namespace ProjectHotfix.PhysicsJump
             if(rig.Knockdown!=null)foreach(var body in KnockdownBodies(rig))_cameraIgnore.Add(body);
             // The pivot: from inside the head up and over the shoulder, kept short of anything in the way.
             var shoulder=root+Vector3.up*Mathf.Lerp(CameraPivotHeight,freeHeight,free)+Quaternion.Euler(0,yaw,0)*Vector3.right*(CameraShoulder*(1-free))-head;
-            var pivot=head+shoulder.normalized*CameraClear(head,shoulder.normalized,shoulder.magnitude);
-            // Pulled in at once in front of whatever is between (walls, the floor looking up, the other player), let out
-            // again at CameraReturnSpeed: the character is always in view.
-            var reach=Mathf.Max(CameraMinimumDistance,CameraClear(pivot,back,Mathf.Lerp(CameraDistance,FreeViewDistance,free)));
-            var dt=Mathf.Max(0,Time.unscaledDeltaTime);
-            _cameraDistanceNow=_cameraDistanceNow<0||reach<_cameraDistanceNow?reach:Mathf.MoveTowards(_cameraDistanceNow,reach,CameraReturnSpeed*dt);
-            View.transform.SetPositionAndRotation(pivot+back*_cameraDistanceNow,rotation);
+            // Stepped by hand (tests, captures) the easing runs on the simulated time since the last frame.
+            var dt=ManualStep?(Tick>_cameraTick?(Tick-_cameraTick)*_stepSeconds:0):Mathf.Max(0,Time.unscaledDeltaTime);_cameraTick=Tick;
+            var level=CameraClear(head,shoulder.normalized,shoulder.magnitude,out var narrow);
+            var pivot=head+shoulder.normalized*CameraSettle(ref _shoulderBoom,shoulder.magnitude,level,narrow,dt);
+            // Pulled in front of whatever is between (walls, the floor looking up, the other player) and let out again
+            // as CameraSettle has it: the character is in view, and the view does not pump.
+            var full=Mathf.Lerp(CameraDistance,FreeViewDistance,free);
+            level=Mathf.Max(CameraMinimumDistance,CameraClear(pivot,back,full,out narrow));
+            View.transform.SetPositionAndRotation(pivot+back*CameraSettle(ref _boom,full,level,Mathf.Max(CameraMinimumDistance,narrow),dt),rotation);
         }
-        // How far a camera-sized sphere gets from origin along direction before anything but player 1 is in the way.
-        private float CameraClear(Vector3 origin,Vector3 direction,float distance)
+        // The length a boom is shown at this frame: level is as far as walls and floors let it go, narrow as far as
+        // anything at all does.
+        private float CameraSettle(ref CameraBoom boom,float full,float level,float narrow,float dt)
         {
-            var reach=distance;
+            // Something narrow counts once it has been in the way for CameraNarrowGrace; clear frames run the count
+            // back down, so a limb crossing now and then never adds up to it. With the view already in front of it (a
+            // wall brought it there) it counts at once: letting the view out to pull it in again would be a pump too.
+            var blocked=narrow<level-1e-3f;
+            boom.Blocked=blocked&&boom.Now>=0&&boom.Now<=narrow+.05f?CameraNarrowGrace:Mathf.Clamp(boom.Blocked+(blocked?dt:-dt),0,CameraNarrowGrace);
+            var target=boom.Blocked>=CameraNarrowGrace?narrow:level;
+            if(boom.Now<0){boom.Now=target;boom.Hold=boom.Rate=0;}
+            else if(target<boom.Now-1e-3f)
+            {
+                boom.Hold=CameraReturnDelay;boom.Rate=0;
+                boom.Now=Mathf.MoveTowards(Mathf.Min(boom.Now,level),target,CameraNarrowPullSpeed*dt);
+            }
+            // Held in by something still in the way: the wait before going back out starts when it is clear.
+            else if(target<full-1e-3f&&target<=boom.Now+1e-3f){boom.Hold=CameraReturnDelay;boom.Rate=0;}
+            else if(boom.Hold>0)boom.Hold-=dt;
+            else boom.Now=Mathf.Min(target,Mathf.SmoothDamp(boom.Now,target,ref boom.Rate,Mathf.Max(.01f,CameraReturnSeconds),CameraReturnSpeed,Mathf.Max(1e-4f,dt)));
+            return boom.Now;
+        }
+        // Whether what the camera's sphere touched is narrow there: on lines along the cast CameraNarrowWidth to either
+        // side of the touched point (or above and below it) the collider is not met, and those lines do not start
+        // inside it. A post or a rail is; a wall, the floor or the corner of either is not.
+        private bool CameraNarrow(Vector3 origin,Vector3 direction,RaycastHit hit)
+        {
+            var side=Vector3.Cross(Vector3.up,direction);side=side.sqrMagnitude>1e-6f?side.normalized:Vector3.right;var up=Vector3.Cross(direction,side);
+            // From just inside the surface, so a wall the sphere only brushes along is not read as clear beside it.
+            var inside=hit.point-hit.normal*.05f;var start=inside-direction*Vector3.Dot(inside-origin,direction);var length=hit.distance+CameraRadius+.3f;
+            bool Clear(Vector3 offset)
+            {
+                var from=start+offset;var across=from-origin;
+                return !(across.sqrMagnitude>1e-6f&&hit.collider.Raycast(new Ray(origin,across.normalized),out _,across.magnitude))&&!hit.collider.Raycast(new Ray(from,direction),out _,length);
+            }
+            return Clear(side*CameraNarrowWidth)&&Clear(-side*CameraNarrowWidth)||Clear(up*CameraNarrowWidth)&&Clear(-up*CameraNarrowWidth);
+        }
+        // How far a camera-sized sphere gets from origin along direction before a wall or the floor is in the way;
+        // narrow is how far before anything but the viewed player is (another player or a prop: whatever is on a
+        // rigidbody; a post or a rail: CameraNarrow).
+        private float CameraClear(Vector3 origin,Vector3 direction,float distance,out float narrow)
+        {
+            var reach=narrow=distance;
             var count=gameObject.scene.GetPhysicsScene().SphereCast(origin,CameraRadius,direction,_cameraHits,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             for(var i=0;i<count;i++)
             {
@@ -179,8 +234,9 @@ namespace ProjectHotfix.PhysicsJump
                 // The other player already touching the start (a clinch) cannot be seen past by moving in; level
                 // geometry there means the start is inside it, so it stays as close as it goes.
                 if(hit.distance<=0&&hit.rigidbody!=null)continue;
-                reach=Mathf.Min(reach,hit.distance);
+                if(hit.rigidbody!=null||hit.distance>0&&CameraNarrow(origin,direction,hit))narrow=Mathf.Min(narrow,hit.distance);else reach=Mathf.Min(reach,hit.distance);
             }
+            narrow=Mathf.Min(narrow,reach);
             return reach;
         }
         private void LockCursor()
