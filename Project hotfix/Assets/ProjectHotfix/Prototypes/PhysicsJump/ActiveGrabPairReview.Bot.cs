@@ -20,6 +20,7 @@ namespace ProjectHotfix.PhysicsJump
             public int ClimbTick=-1;public bool Over;
         }
         private readonly BotState[] _bots=new BotState[MaxPlayers];
+        private readonly RaycastHit[] _botHits=new RaycastHit[8];
         private void StepBots(float seconds)
         {
             if(!EnableBots||Players==null)return;
@@ -71,6 +72,19 @@ namespace ProjectHotfix.PhysicsJump
                 }
             }
             else if(home.magnitude>1.5f)move=home.normalized*.6f;
+            // Something standing in its way (an obstacle on a map): it goes along it, to the side nearer where it was
+            // heading (head on, the side it happens to be strafing).
+            if(move.sqrMagnitude>1e-4f)
+            {
+                var count=gameObject.scene.GetPhysicsScene().Raycast(position+Vector3.up*.25f,move.normalized,_botHits,.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(var i=0;i<count;i++)
+                {
+                    var hit=_botHits[i];if(hit.rigidbody!=null||hit.normal.y>.5f)continue;
+                    var along=Vector3.Cross(Vector3.up,hit.normal).normalized;var lean=Vector3.Dot(along,move.normalized);
+                    if(lean<-.1f||Mathf.Abs(lean)<=.1f&&bot.Strafe<0)along=-along;
+                    move=along*move.magnitude;break;
+                }
+            }
             // Keeps off the edge: the nearer it is, the more it turns in.
             var half=new Vector2(FloorSize.x*.5f,FloorSize.z*.5f);var local=position-centre;
             var edge=Mathf.Min(half.x-Mathf.Abs(local.x),half.y-Mathf.Abs(local.z));

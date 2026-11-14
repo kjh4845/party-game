@@ -6,22 +6,29 @@ using UnityEngine.SceneManagement;
 
 namespace ProjectHotfix.PhysicsJump
 {
-    // The first map's greybox (2026-11-12, MAP_P00_CONSTRUCTION_DROP): the 14 x 10 m edge-test platform as the roof of a
-    // tower under construction. The fight itself is unchanged (the review's own floor is the roof slab, its sides are
-    // held as before, falling 4 m is out); what is new is everything a per-player third-person camera now looks at,
-    // which the old shared camera looking down never showed (2026-11-12 review: "맵에 맞는 배경이나 그런 부분까지 더
-    // 신경써야해 tps로 아예 게임 구성을 바꿔버렸으니까"):
+    // The first map (2026-11-12, MAP_P00_CONSTRUCTION_DROP): the 14 x 10 m edge-test platform as the roof of a tower
+    // under construction. The review's own floor is still the roof slab (its sides are held as before, falling 4 m is
+    // out); what is added is everything a per-player third-person camera looks at, which the old shared camera looking
+    // down never showed (2026-11-12 review: "맵에 맞는 배경이나 그런 부분까지 더 신경써야해 tps로 아예 게임 구성을
+    // 바꿔버렸으니까"):
     // - a horizon: sky, sun, distance haze, the street 60 m down, a ring of buildings and a far skyline;
     // - landmarks to know which way one faces on a symmetric roof: the tower crane to the north (+z) with its jib and
     //   load over the middle, a bare concrete frame with its own crane to the east, a lower finished roof to the south
     //   (looked down on), a block with a sign frame to the west and a slim tall tower to the south-west;
-    // - the floor read from behind a character: 2 m deck panels for speed and distance, a striped band .9 m wide along
+    // - the floor read from behind a character: 2 m deck panels for speed and distance, a band of yellow and black
+    //   hazard stripes .9 m wide along
     //   all four open edges (the edge behind is not seen, the band running out underfoot is), spawn marks, the crane
     //   pad's outline in the middle (the hazard itself is not built);
-    // - the edge from over it and from below: a teal lip where hands hold, and under the slab the tower's bare core,
-    //   set in .5 m and never held (ReviewNoGrip), so nothing below the roof is a place to land or hang.
-    // Nothing but the core has a collider: the background cannot be stood on, hit or put between camera and character.
-    // Colours are greybox reading colours (MAP doc 12), kept off the players' own white, orange, green and purple.
+    // - the edge from over it and from below: a steel lip in yellow and black hazard stripes where hands hold (first
+    //   plain teal; the user: "노란색에 검은색 줄로 위험표시 ... 현실감"), and under the slab the tower's bare
+    //   core, set in .5 m and never held (ReviewNoGrip), so nothing below the roof is a place to land or hang.
+    // Second pass, the same day ("퀄리티는 훨씬 좋게 손봐야"): the roof and the crane are models from the kit
+    // (tools/blender/build_p00_kit.py, chunky toy-set shapes) in place of boxes; the town is still boxes.
+    // Obstacles (the user's choice, "가장자리 쪽에 몇 개만"): two stacks of steel beams and two pallets of bags just inside
+    // the edge band, placed alike for the two halves of the roof (turn it half round and it is the same), low enough to
+    // climb on and to see over. Besides them and the core nothing has a collider: the background cannot be stood on,
+    // hit or put between camera and character.
+    // Colours are reading colours (MAP doc 12), kept off the players' own white, orange, green and purple.
     public static class ConstructionDropGreybox
     {
         public static readonly Vector3 Roof=new Vector3(14,1.5f,10);
@@ -29,45 +36,44 @@ namespace ProjectHotfix.PhysicsJump
         // x, yaw, z: near the corners, facing the middle (as the four-player edge test).
         public static Vector3[] Spawns=>new[]{Corner(-3.5f,-2f),Corner(3.5f,2f),Corner(-3.5f,2f),Corner(3.5f,-2f)};
         private static Vector3 Corner(float x,float z)=>new Vector3(x,Mathf.Atan2(-x,-z)*Mathf.Rad2Deg,z);
+        // A thing to fight round: its model in the kit, where its middle stands on the roof (x, z), its turn about the
+        // vertical (deg) and the box it is to the bodies (x, y, z before the turn).
+        public readonly struct Obstacle
+        {
+            public readonly string Model;public readonly Vector2 At;public readonly float Yaw;public readonly Vector3 Size;
+            public Obstacle(string model,float x,float z,float yaw,Vector3 size){Model=model;At=new Vector2(x,z);Yaw=yaw;Size=size;}
+        }
+        public static Obstacle[] Obstacles=>new[]
+        {
+            new Obstacle("P00_BeamBundle",-2.6f,3.55f,0,new Vector3(3f,.5f,.9f)),new Obstacle("P00_BeamBundle",2.6f,-3.55f,180,new Vector3(3f,.5f,.9f)),
+            new Obstacle("P00_BagPallet",5.4f,1.6f,0,new Vector3(1.2f,.75f,1f)),new Obstacle("P00_BagPallet",-5.4f,-1.6f,180,new Vector3(1.2f,.75f,1f)),
+        };
 
         public static GameObject Build(Scene scene,ActiveGrabPairReview review)
         {
             var kit=new Kit(scene);
             var root=kit.Group("MAP_P00_CONSTRUCTION_DROP",null);
-            review.FloorSize=Roof;review.FloorMaterial=kit.Lit("Roof slab concrete",new Color(.50f,.52f,.54f));
+            // The slab is drawn by the roof model; the review's floor is only its collision.
+            review.FloorSize=Roof;review.HideFloor=true;
             review.MapLighting=review.ViewSky=review.ViewPost=true;review.ViewFarClip=FarClip;review.UseFloor(Roof);review.ApplyMapLook();
-            RoofDeck(kit,kit.Group("GEO_STATIC",root));
+            kit.Model("P00_Roof",kit.Group("GEO_STATIC",root),Vector3.zero,0);
             Recovery(kit,kit.Group("RECOVERY",root));
+            var obstacles=kit.Group("OBSTACLES",root);
+            foreach(var obstacle in Obstacles)
+            {
+                var stand=kit.Model(obstacle.Model,obstacles,new Vector3(obstacle.At.x,0,obstacle.At.y),obstacle.Yaw);
+                var box=stand.gameObject.AddComponent<BoxCollider>();box.size=obstacle.Size;box.center=Vector3.up*(obstacle.Size.y*.5f);
+            }
             var spawns=Spawns;
             for(var i=0;i<spawns.Length;i++)
             {
                 var spawn=kit.Group("SPAWN_"+(i+1),root);spawn.position=new Vector3(spawns[i].x,0,spawns[i].z);spawn.rotation=Quaternion.Euler(0,spawns[i].y,0);
-                kit.Shape(kit.Cylinder,"Spawn mark",spawn,spawn.position+Vector3.up*.006f,new Vector3(.55f,.002f,.55f),kit.Lit("Spawn mark",new Color(.43f,.45f,.48f)));
             }
             var background=kit.Group("BACKGROUND",root);
-            Crane(kit,kit.Group("Tower crane (north)",background));
+            kit.Model("P00_Crane",background,Vector3.zero,0);
             Neighbours(kit,background);
             Lighting(kit,kit.Group("LIGHTING_GREYBOX",root),scene);
             return root.gameObject;
-        }
-
-        private static void RoofDeck(Kit kit,Transform parent)
-        {
-            float x=Roof.x,z=Roof.z;
-            // Deck panels 2 m square over the slab's top.
-            kit.Floor("Deck panels",parent,new Vector3(0,.004f,0),x,z,kit.Lit("Deck panels",Color.white,kit.Deck,new Vector2(x/2,z/2)));
-            // The open edges: a striped band along each.
-            var along=kit.Lit("Edge band x",Color.white,kit.Stripes,new Vector2(x/EdgeBand,1));var across=kit.Lit("Edge band z",Color.white,kit.Stripes,new Vector2(1,(z-2*EdgeBand)/EdgeBand));
-            kit.Floor("Edge band N",parent,new Vector3(0,.007f,z/2-EdgeBand/2),x,EdgeBand,along);kit.Floor("Edge band S",parent,new Vector3(0,.007f,-z/2+EdgeBand/2),x,EdgeBand,along);
-            kit.Floor("Edge band E",parent,new Vector3(x/2-EdgeBand/2,.007f,0),EdgeBand,z-2*EdgeBand,across);kit.Floor("Edge band W",parent,new Vector3(-x/2+EdgeBand/2,.007f,0),EdgeBand,z-2*EdgeBand,across);
-            // Where the crane's load will come down (MAP doc 2.2, 1.45 x 1.25): outline only.
-            var line=kit.Lit("Pad outline",new Color(.30f,.32f,.35f));const float px=1.45f,pz=1.25f,w=.08f;
-            kit.Floor("Crane pad N",parent,new Vector3(0,.007f,pz/2),px+w,w,line);kit.Floor("Crane pad S",parent,new Vector3(0,.007f,-pz/2),px+w,w,line);
-            kit.Floor("Crane pad E",parent,new Vector3(px/2,.007f,0),w,pz-w,line);kit.Floor("Crane pad W",parent,new Vector3(-px/2,.007f,0),w,pz-w,line);
-            // The lip hands hold: a teal band round the top of the slab's sides.
-            var lip=kit.Lit("Grab lip",new Color(.16f,.62f,.62f));const float h=.14f,proud=.012f;
-            kit.Box("Lip N",parent,new Vector3(0,-.02f-h/2,z/2+proud/2),new Vector3(x+2*proud,h,proud),lip);kit.Box("Lip S",parent,new Vector3(0,-.02f-h/2,-z/2-proud/2),new Vector3(x+2*proud,h,proud),lip);
-            kit.Box("Lip E",parent,new Vector3(x/2+proud/2,-.02f-h/2,0),new Vector3(proud,h,z),lip);kit.Box("Lip W",parent,new Vector3(-x/2-proud/2,-.02f-h/2,0),new Vector3(proud,h,z),lip);
         }
 
         // Under the slab: the tower's core, set in so a falling body drops clear of it, solid so nothing gets inside
@@ -83,41 +89,6 @@ namespace ProjectHotfix.PhysicsJump
                 kit.Box("Floor line N",parent,new Vector3(0,y,z/2+proud/2),new Vector3(x+2*proud,h,proud),band);kit.Box("Floor line S",parent,new Vector3(0,y,-z/2-proud/2),new Vector3(x+2*proud,h,proud),band);
                 kit.Box("Floor line E",parent,new Vector3(x/2+proud/2,y,0),new Vector3(proud,h,z),band);kit.Box("Floor line W",parent,new Vector3(-x/2-proud/2,y,0),new Vector3(proud,h,z),band);
             }
-        }
-
-        // North of the roof, 4.5 m off its edge: mast from the street, jib south over the middle with the load hanging
-        // 6.4 m above the pad, counter-jib north.
-        private static void Crane(Kit kit,Transform parent)
-        {
-            var yellow=kit.Lit("Crane yellow",new Color(.93f,.74f,.12f));var dark=kit.Lit("Crane dark",new Color(.22f,.24f,.27f));var steel=kit.Lit("Load steel",new Color(.40f,.44f,.50f));
-            const float mz=9.5f,half=.9f,jib=16f;
-            foreach(var sx in new[]{-1,1})foreach(var sz in new[]{-1,1})kit.Box("Mast post",parent,new Vector3(sx*half,(jib+Street)/2,mz+sz*half),new Vector3(.18f,jib-Street,.18f),yellow);
-            for(var y=-27f;y<jib;y+=3f)
-            {
-                kit.Box("Mast ring",parent,new Vector3(0,y,mz-half),new Vector3(2*half,.1f,.1f),yellow);kit.Box("Mast ring",parent,new Vector3(0,y,mz+half),new Vector3(2*half,.1f,.1f),yellow);
-                kit.Box("Mast ring",parent,new Vector3(-half,y,mz),new Vector3(.1f,.1f,2*half),yellow);kit.Box("Mast ring",parent,new Vector3(half,y,mz),new Vector3(.1f,.1f,2*half),yellow);
-                kit.Beam("Mast brace",parent,new Vector3(-half,y,mz-half),new Vector3(half,y+3f,mz-half),.08f,yellow);kit.Beam("Mast brace",parent,new Vector3(half,y,mz+half),new Vector3(-half,y+3f,mz+half),.08f,yellow);
-            }
-            kit.Box("Slewing unit",parent,new Vector3(0,jib+.3f,mz),new Vector3(2.4f,.6f,2.4f),dark);
-            kit.Box("Cab",parent,new Vector3(1.5f,jib-.5f,mz-.6f),new Vector3(1.2f,1.4f,1.4f),kit.Lit("Cab",new Color(.30f,.36f,.44f)));
-            kit.Box("Cat head",parent,new Vector3(0,jib+3f,mz),new Vector3(.3f,5f,.3f),yellow);
-            // Jib: two bottom chords, a top chord and struts between.
-            const float tip=-18f,root=mz-1.2f;
-            foreach(var sx in new[]{-1,1})kit.Beam("Jib chord",parent,new Vector3(sx*.5f,jib,root),new Vector3(sx*.5f,jib,tip),.14f,yellow);
-            kit.Beam("Jib top chord",parent,new Vector3(0,jib+1f,root),new Vector3(0,jib+1f,tip+2f),.14f,yellow);kit.Beam("Jib nose",parent,new Vector3(0,jib+1f,tip+2f),new Vector3(0,jib,tip),.12f,yellow);
-            for(var z=root;z>tip+2.5f;z-=2.2f)foreach(var sx in new[]{-1,1}){kit.Beam("Jib strut",parent,new Vector3(sx*.5f,jib,z),new Vector3(0,jib+1f,z-1.1f),.07f,yellow);kit.Beam("Jib strut",parent,new Vector3(0,jib+1f,z-1.1f),new Vector3(sx*.5f,jib,z-2.2f),.07f,yellow);}
-            kit.Beam("Jib tie",parent,new Vector3(0,jib+5.4f,mz),new Vector3(0,jib+1f,-6f),.06f,dark);
-            // Counter-jib and its weights.
-            kit.Box("Counter-jib",parent,new Vector3(0,jib,mz+4.6f),new Vector3(1.4f,.25f,7f),yellow);
-            for(var i=0;i<3;i++)kit.Box("Counterweight",parent,new Vector3(0,jib-.9f,mz+6.2f+i*.8f),new Vector3(1.2f,1.6f,.7f),dark);
-            kit.Beam("Counter tie",parent,new Vector3(0,jib+5.4f,mz),new Vector3(0,jib+.2f,mz+7.8f),.06f,dark);
-            // Trolley, cables, hook block and the load over the pad.
-            kit.Box("Trolley",parent,new Vector3(0,jib-.2f,0),new Vector3(.9f,.3f,.9f),dark);
-            foreach(var sx in new[]{-1,1})kit.Box("Hoist cable",parent,new Vector3(sx*.12f,(jib+8.2f)/2,0),new Vector3(.04f,jib-8.2f,.04f),dark);
-            kit.Box("Hook block",parent,new Vector3(0,7.9f,0),new Vector3(.5f,.6f,.3f),yellow);
-            foreach(var sx in new[]{-1,1})foreach(var sz in new[]{-1,1})kit.Beam("Sling",parent,new Vector3(0,7.6f,0),new Vector3(sx*1.3f,6.9f,sz*.45f),.03f,dark);
-            for(var i=0;i<3;i++)kit.Box("Load beam",parent,new Vector3(0,6.7f-(i==1?.32f:0),(i-1)*.36f),new Vector3(3.2f,.3f,.3f),steel);
-            kit.Box("Load pallet",parent,new Vector3(0,6.42f,0),new Vector3(2.8f,.08f,1.3f),dark);
         }
 
         private static void Neighbours(Kit kit,Transform parent)
@@ -220,16 +191,12 @@ namespace ProjectHotfix.PhysicsJump
         // Meshes without colliders, and the handful of materials and textures the greybox is drawn with.
         private sealed class Kit
         {
-            public readonly Mesh Cube,Cylinder,Sphere,Quad;public readonly Texture2D Deck,Stripes,Windows;
+            public readonly Mesh Cube,Cylinder,Sphere;public readonly Texture2D Windows;
             private readonly Scene _scene;private readonly Dictionary<string,Material> _materials=new Dictionary<string,Material>();
             public Kit(Scene scene)
             {
                 _scene=scene;
-                Cube=Resources.GetBuiltinResource<Mesh>("Cube.fbx");Cylinder=Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");Sphere=Resources.GetBuiltinResource<Mesh>("Sphere.fbx");Quad=Resources.GetBuiltinResource<Mesh>("Quad.fbx");
-                // One deck panel: concrete with a seam round it.
-                Deck=Paint("P00 deck",64,(x,y)=>{var seam=x<2||y<2;var n=(Hash(x,y)-.5f)*.03f;var v=(seam?.37f:.52f)+n;return new Color(v,v+.008f,v+.016f);});
-                // Edge band: diagonal stripes.
-                Stripes=Paint("P00 stripes",64,(x,y)=>((x+y)/16)%2==0?new Color(.86f,.86f,.84f):new Color(.16f,.17f,.19f));
+                Cube=Resources.GetBuiltinResource<Mesh>("Cube.fbx");Cylinder=Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");Sphere=Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
                 // Two storeys of two windows: white wall (tinted by the material), dark glass.
                 Windows=Paint("P00 windows",64,(x,y)=>{int cx=x%32,cy=y%32;return cx>=5&&cx<27&&cy>=8&&cy<25?new Color(.30f,.37f,.47f):Color.white;});
             }
@@ -269,17 +236,52 @@ namespace ProjectHotfix.PhysicsJump
             // A bar from a to b.
             public Transform Beam(string name,Transform parent,Vector3 a,Vector3 b,float thickness,Material material)
                 =>Shape(Cube,name,parent,(a+b)*.5f,new Vector3(thickness,thickness,Vector3.Distance(a,b)),material,Quaternion.LookRotation(b-a));
-            // A flat mark lying on the roof, x wide and z deep.
-            public Transform Floor(string name,Transform parent,Vector3 centre,float x,float z,Material material)
-            {
-                var mark=Shape(Quad,name,parent,centre,new Vector3(x,z,1),material,Quaternion.Euler(90,0,0));mark.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;return mark;
-            }
             // A finished building from the street up to top, w square, windows 3.2 m a storey, with a plain roof cap.
             public void Tower(string name,Transform parent,float x,float z,float w,float top,Color tint,Material cap)
             {
                 var height=top-Street;
                 Box(name,parent,new Vector3(x,Street+height/2,z),new Vector3(w,height,w),Lit("Windows",tint,Windows,new Vector2(Mathf.Round(w/6.4f),Mathf.Max(1,Mathf.Round(height/6.4f)))));
                 Box(name+" cap",parent,new Vector3(x,top+.25f,z),new Vector3(w+.6f,.5f,w+.6f),cap);
+            }
+            // The kit's colours by material slot name, and how smooth each is.
+            private static readonly Dictionary<string,(Color colour,float smooth)> Palette=new Dictionary<string,(Color,float)>
+            {
+                {"Concrete",(new Color(.56f,.57f,.58f),.08f)},{"ConcreteDark",(new Color(.30f,.31f,.33f),.08f)},{"DeckPanel",(new Color(.50f,.51f,.53f),.08f)},
+                {"StripeDark",(new Color(.17f,.18f,.20f),.1f)},{"PaintLine",(new Color(.34f,.36f,.39f),.1f)},
+                {"HazardYellow",(new Color(.95f,.74f,.10f),.3f)},{"Bolt",(new Color(.24f,.26f,.29f),.4f)},
+                {"CraneYellow",(new Color(.95f,.72f,.08f),.35f)},{"CraneDark",(new Color(.20f,.22f,.25f),.3f)},{"Glass",(new Color(.20f,.34f,.48f),.8f)},
+                {"Counterweight",(new Color(.44f,.45f,.47f),.08f)},{"LoadSteel",(new Color(.36f,.43f,.54f),.4f)},{"BeamEnd",(new Color(.72f,.74f,.76f),.3f)},
+                {"Timber",(new Color(.64f,.50f,.34f),.08f)},{"BagPaper",(new Color(.72f,.68f,.60f),.05f)},{"BagBand",(new Color(.24f,.36f,.48f),.05f)},{"Strap",(new Color(.16f,.17f,.19f),.3f)},
+            };
+            [System.Serializable] private sealed class KitIndex{public KitModel[] models;}
+            [System.Serializable] private sealed class KitModel{public string name;public string[] slots;}
+            private KitIndex _index;
+            // A model of the kit (Resources/P00Kit, made by tools/blender/build_p00_kit.py) standing at position, turned
+            // yaw degrees: its meshes as they lie in the model, each part of a mesh given the palette's material named
+            // for it in the kit's index (P00Kit.json; the importer's own material names are not relied on). No collider
+            // comes with it.
+            public Transform Model(string name,Transform parent,Vector3 position,float yaw)
+            {
+                var holder=Group(name,parent);holder.SetPositionAndRotation(position,Quaternion.Euler(0,yaw,0));
+                var source=Resources.Load<GameObject>("P00Kit/"+name);
+                if(source==null){Debug.LogError("Construction Drop: the kit has no model "+name);return holder;}
+                if(_index==null){var text=Resources.Load<TextAsset>("P00Kit/P00Kit");_index=text!=null?JsonUtility.FromJson<KitIndex>(text.text):new KitIndex{models=new KitModel[0]};}
+                var slots=System.Array.Find(_index.models,m=>m.name==name)?.slots??new string[0];
+                foreach(var filter in source.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var go=new GameObject(filter.sharedMesh.name);SceneManager.MoveGameObjectToScene(go,_scene);go.transform.SetParent(holder,false);
+                    var place=filter.transform.localToWorldMatrix;go.transform.localPosition=place.GetPosition();go.transform.localRotation=place.rotation;go.transform.localScale=place.lossyScale;
+                    go.AddComponent<MeshFilter>().sharedMesh=filter.sharedMesh;var renderer=go.AddComponent<MeshRenderer>();
+                    var materials=new Material[filter.sharedMesh.subMeshCount];
+                    for(var i=0;i<materials.Length;i++)
+                    {
+                        var slot=i<slots.Length?slots[i]:"";
+                        if(!Palette.TryGetValue(slot,out var paint)){Debug.LogWarning($"Construction Drop: {name} has a material slot \"{slot}\" the palette does not know");paint=(Color.gray,.08f);}
+                        materials[i]=Lit(slot,paint.colour);materials[i].SetFloat("_Smoothness",paint.smooth);
+                    }
+                    renderer.sharedMaterials=materials;go.isStatic=true;
+                }
+                return holder;
             }
         }
     }

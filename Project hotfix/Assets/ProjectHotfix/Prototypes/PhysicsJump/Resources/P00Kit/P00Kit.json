@@ -1,0 +1,46 @@
+{
+ "models": [
+  {
+   "name": "P00_Roof",
+   "slots": [
+    "ConcreteDark",
+    "DeckPanel",
+    "HazardYellow",
+    "StripeDark",
+    "PaintLine",
+    "Bolt",
+    "Concrete"
+   ]
+  },
+  {
+   "name": "P00_Crane",
+   "slots": [
+    "CraneYellow",
+    "CraneDark",
+    "Glass",
+    "Counterweight",
+    "LoadSteel",
+    "BeamEnd",
+    "Timber",
+    "Strap"
+   ]
+  },
+  {
+   "name": "P00_BeamBundle",
+   "slots": [
+    "Timber",
+    "LoadSteel",
+    "BeamEnd",
+    "Strap"
+   ]
+  },
+  {
+   "name": "P00_BagPallet",
+   "slots": [
+    "Timber",
+    "BagPaper",
+    "BagBand"
+   ]
+  }
+ ]
+}
