@@ -1,0 +1,242 @@
+{
+ "models": [
+  {
+   "name": "P00_Roof",
+   "slots": [
+    "ConcreteDark",
+    "DeckPanel",
+    "HazardYellow",
+    "StripeDark",
+    "PaintLine",
+    "Bolt",
+    "Concrete"
+   ]
+  },
+  {
+   "name": "P00_Crane",
+   "slots": [
+    "CraneYellow",
+    "CraneDark",
+    "Glass",
+    "Counterweight",
+    "LoadSteel",
+    "BeamEnd",
+    "Timber",
+    "Strap"
+   ]
+  },
+  {
+   "name": "P00_BeamBundle",
+   "slots": [
+    "Timber",
+    "LoadSteel",
+    "BeamEnd",
+    "Strap"
+   ]
+  },
+  {
+   "name": "P00_BagPallet",
+   "slots": [
+    "Timber",
+    "BagPaper",
+    "BagBand"
+   ]
+  },
+  {
+   "name": "P00_FrameEast",
+   "slots": [
+    "Concrete",
+    "ConcreteDark",
+    "Vent",
+    "Timber",
+    "BagPaper",
+    "HazardYellow",
+    "CraneYellow",
+    "CraneDark"
+   ]
+  },
+  {
+   "name": "P00_RoofSouth",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "Vent",
+    "Tank",
+    "RoofUnit",
+    "PadPaint",
+    "Glass"
+   ]
+  },
+  {
+   "name": "P00_SignWest",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "Vent",
+    "RoofUnit",
+    "SignPanel",
+    "SignRim",
+    "SignMark",
+    "Tank"
+   ]
+  },
+  {
+   "name": "P00_TowerSouthWest",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "RoofUnit",
+    "Vent",
+    "Beacon"
+   ]
+  },
+  {
+   "name": "P00_Block16",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "Vent",
+    "Tank",
+    "RoofUnit"
+   ]
+  },
+  {
+   "name": "P00_Block22",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "Vent",
+    "RoofUnit",
+    "Glass"
+   ]
+  },
+  {
+   "name": "P00_Block28",
+   "slots": [
+    "WindowGlass",
+    "Wall",
+    "RoofCap",
+    "Vent",
+    "RoofUnit",
+    "Tank"
+   ]
+  },
+  {
+   "name": "P00_Street",
+   "slots": [
+    "Asphalt",
+    "Kerb",
+    "RoadLine",
+    "Crossing",
+    "Concrete",
+    "SignPanel",
+    "VanBox",
+    "RoofUnit",
+    "LoadSteel",
+    "BagPaper"
+   ]
+  },
+  {
+   "name": "P00_Tower",
+   "slots": [
+    "TowerGlass",
+    "TowerWall"
+   ]
+  },
+  {
+   "name": "P00_FrameCraneTop",
+   "slots": [
+    "CraneYellow",
+    "Glass",
+    "CraneDark",
+    "Beacon",
+    "Counterweight"
+   ]
+  },
+  {
+   "name": "P00_HoistCage",
+   "slots": [
+    "CraneYellow",
+    "Glass"
+   ]
+  },
+  {
+   "name": "P00_Car",
+   "slots": [
+    "Paint",
+    "CarGlass",
+    "Tyre",
+    "HeadLamp",
+    "TailLamp"
+   ]
+  },
+  {
+   "name": "P00_Van",
+   "slots": [
+    "Paint",
+    "CarGlass",
+    "VanBox",
+    "Tyre",
+    "HeadLamp",
+    "TailLamp"
+   ]
+  }
+ ],
+ "roads": [
+  {
+   "alongX": false,
+   "at": 18.5,
+   "start": -250.0,
+   "end": 250.0,
+   "width": 9.0,
+   "half": 7.0
+  },
+  {
+   "alongX": false,
+   "at": -18.5,
+   "start": -21.4,
+   "end": 250.0,
+   "width": 9.0,
+   "half": 7.0
+  },
+  {
+   "alongX": true,
+   "at": -21.4,
+   "start": -250.0,
+   "end": 250.0,
+   "width": 7.0,
+   "half": 5.9
+  },
+  {
+   "alongX": true,
+   "at": 26.0,
+   "start": -250.0,
+   "end": 250.0,
+   "width": 9.0,
+   "half": 7.0
+  }
+ ],
+ "anchors": [
+  {
+   "name": "FrameCrane",
+   "x": 37.4,
+   "y": 32.800000000000004,
+   "z": 7.6,
+   "yaw": 158.83874018317172,
+   "reach": 0.0
+  },
+  {
+   "name": "FrameHoist",
+   "x": 40.0,
+   "y": -59.7,
+   "z": -8.65,
+   "yaw": 0.0,
+   "reach": 81.4
+  }
+ ]
+}

@@ -118,13 +118,15 @@ namespace ProjectHotfix.PhysicsJump
         public int Escapes {get;private set;}
         private void StepHeldWake(int index,float seconds)
         {
-            var rig=Players[index].Rig;var holderIndex=1-index;var holder=Players[holderIndex];
+            var rig=Players[index].Rig;
             if(!rig.KnockedDown){rig.EndStruggle(false);return;}
-            var held=Active(holder)&&holder.Hands.Any(h=>h.Phase==HandPhase.Holding&&h.TargetRig==rig);
+            // Held by anyone.
+            var held=false;
+            for(var o=0;o<Players.Length;o++)if(o!=index&&Active(Players[o])&&Players[o].Hands.Any(h=>h.Phase==HandPhase.Holding&&h.TargetRig==rig))held=true;
             if(!held||!rig.Knockdown.Down.State.CanStartGetUp){rig.EndStruggle(false);return;}
             rig.StepStruggle(seconds);
             if(!rig.StruggleDone)return;
-            for(var side=0;side<2;side++)if(holder.Hands[side].TargetRig==rig&&holder.Hands[side].Connection!=null)Release(holderIndex,side,"Struggle",true);
+            for(var o=0;o<Players.Length;o++)if(o!=index)for(var side=0;side<2;side++)if(Players[o].Hands[side].TargetRig==rig&&Players[o].Hands[side].Connection!=null)Release(o,side,"Struggle",true);
             rig.EndStruggle(true);Escapes++;
         }
 
@@ -143,8 +145,10 @@ namespace ProjectHotfix.PhysicsJump
         {
             // Only a knocked-down (limp) rig is thrown. Its upper body leaves faster than its legs, so it
             // turns over in the air instead of flying and sliding as one block (2026-10-17 review).
-            var target=Players[1-player].Rig;
-            var tumble=target!=null&&target.KnockedDown&&bodies.Contains(target.Actor.Motor.Body);
+            // The rig thrown: the one whose root is among the bodies let go of.
+            ActiveUpperBodyReview target=null;
+            for(var o=0;o<Players.Length;o++)if(o!=player&&Players[o].Rig!=null&&Players[o].Rig.Actor!=null&&bodies.Contains(Players[o].Rig.Actor.Motor.Body))target=Players[o].Rig;
+            var tumble=target!=null&&target.KnockedDown;
             var mass=bodies.Where(b=>b!=null&&!b.isKinematic).Sum(b=>b.mass);if(mass<=0)return;
             var forward=Players[player].Rig.Actor.Motor.Body.rotation*Vector3.forward;forward.y=0;
             var velocity=(forward.normalized+Vector3.up*ThrowLoft).normalized*Mathf.Min(Mathf.Max(0,MaximumThrowAddedSpeed),Mathf.Max(0,ThrowImpulse)/mass);

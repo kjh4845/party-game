@@ -5,11 +5,11 @@
 | 항목 | 값 |
 |---|---|
 | 문서 | 소프트웨어 요구사항 명세서 |
-| 버전 | 1.8.0 Lean System Requirements |
-| 기준일 | 2026-08-26 |
+| 버전 | 1.8.0 Lean System Requirements + 2026-09-04 Action Presentation Addendum |
+| 기준일 | 2026-09-05 |
 | 제품 목표 | Alpha = Vertical Slice, 이후 G4 Steam 제품 통합과 G5 1.0 |
 | 제품 연결 구조 | Host Client Authority P2P |
-| 현재 캐릭터 결정 | Hybrid Core v0.13 방향 승인, C1b 정확 모델·물리 미승인 |
+| 현재 캐릭터 결정 | r16 Neutral 방향 승인, r20 내부 리그 후보 보존. C1b exact·game Prefab·물리 결과 미승인 |
 | 상세 패치 기준 | `docs/PATCH_DESIGN.md` 0.5.0 Approved Firearm Runtime Baseline |
 | 문서 권한 | 이 문서는 제품·시스템 결과를 정의한다. Protocol byte layout과 test fixture 내부 구현은 별도 구현 명세에서 다룬다. |
 
@@ -17,6 +17,271 @@
 부동소수점 연산 순서, 암호 transcript 구성과 반복 fixture 횟수는 의도적으로 제거했다.
 후속 Protocol·Asset Pipeline·Test 명세가 이를 구체화할 수 있지만, 아래 결과와 신뢰 경계를
 약화해서는 안 된다.
+
+### 2026-10-30 펀치 중 몸 묶임·옆뒤로 빠지기 결정
+
+- 펀치를 뻗고 있는 동안 몸은 시선(상대) 쪽으로 초당 최대 90°까지만 돈다. 펀치를 시작할 때 몸이 향하던 방향에서
+  출발하며, 카메라 시선은 그대로 자유롭게 돈다. 펀치가 끝나면 평소처럼 바로 시선을 따라간다. 연타하는 동안에는 거의 항상
+  펀치 중이므로 몸이 내내 천천히 돈다(시제품: 연타하는 쪽은 99~100% 시간이 펀치 중).
+- 펀치를 뻗고 있는 동안 걷기·달리기 속도는 절반이 된다.
+  예외로, 달리는 중에 다른 펀치 없이 낸 한 방은 그 펀치가 끝날 때까지 달리던 속도를 유지해 몸째 부딪힌다. 그 사이 다른
+  손 펀치를 누르면 그때부터 절반이 된다(사용자 선택 B: 절반 속도를 그대로 두면 달리기 펀치가 미는 거리가 0.83 m에서
+  0.32 m로 걷기 펀치와 같아졌다). 시제품 비교(누르는 거리 0.45~0.95 m × 양손 12번, 맞은 경우 평균 밀린 거리): 제자리
+  4/12·0.21 m, 걸어오며 6/12·0.33 m(이 규칙 전 8/12·0.83 m), 달려오며 9/12·0.83 m(몸이 부딪히면 2.2 m, 이 규칙 전과
+  같음). 달려서 쫓는 상대의 이 한 방 때문에 물러나는 쪽이 10초에 5~6대 맞게 됐지만(예외 전 2대 안팎) 4판 모두 기절하지
+  않았다.
+- 바짝 붙었을 때의 훅은 몸 정면에 있는 상대에게만 나간다. 펀치를 시작할 때 상대가 몸 정면에서 20°를 넘으면 줄기
+  시작해 35° 이상이면 훅이 아닌 기본 펀치가 나간다(시제품: 옆으로 도는 사람이 맞은 33대 중 27대가 0.36 m 안의 훅이었고
+  정면에서 최대 약 45° 벗어나 있어도 맞았다).
+- 연달아 세 번째로 맞았을 때의 밀어내기는 최소 4.0 m/s다(2.6 m/s에서 올림). 가슴에 맞으면 원래 약 5 m/s로 밀려
+  1.8 m 떨어지지만, 위팔에 비스듬히 맞으면 2.6 m/s만 받아 0.8 m에서 멈추고 때린 쪽이 바로 다시 걸어 들어왔다. 4.0 m/s로
+  밀린 사람이 넘어진 경우는 12판에서 없었다.
+- 배경(10/29 이후 남은 과제 "옆으로 피해 빠져나가기"를 사용자가 B안·훅 제한·밀어내기 보강·이동 감속 순서로
+  골랐다): 위 규칙 전에는 0.1초마다 연타하며 따라붙는 상대에게 옆으로 돌거나 대각선 뒤로 걸어도 가만히 서 있을 때와
+  비슷하게 맞았다(10초에 9.5대, 4판 중 3~4판 기절). 뒤로 물러나기만 통했다.
+- 결과(시제품 봇 측정, 공격자는 상대를 정확히 바라보고 0.75 m 안에서만 연타, 4판×10초): 대각선 뒤로 걷기는 걸어서 쫓는
+  상대에게 7.8대에서 1.8대, 달려서 쫓는 상대에게 9.5대(3판 기절)에서 2.0대(기절 없음)로 줄었다. 뒤로 걷기는 달려서 쫓는
+  상대에게 5.8대에서 1.8대가 됐다(달려서 쫓는 경우는 위 달리기 첫 방 예외 전 값이며, 예외 뒤 5~6대). 제자리에서
+  옆으로 원을 그리며 도는 것은 거리가 벌어지지 않아 탈출이 아니며 오히려 더 맞았다(8대 안팎에서 10대 안팎, 4판 모두
+  기절). 즉 피하기는 옆과 뒤가 섞인 움직임이다. 옆으로 돌면서 맞받아치면 연타만
+  하는 상대를 이기는 쪽이 됐다(멀어져도 계속 누르는 봇 기준).
+- 남은 확인: 연타 중 몸이 늦게 돌고 느리게 걷는 느낌은 플레이로 본다. 바짝 붙은 연타(기절로 가는 길)와 뛰어다니며
+  한 대씩 치기(크게 밀어내는 길)가 함께 어울리는지, 즉 서로 다른 방식끼리 맞붙였을 때 한쪽이 늘 이기지 않는지는 아직
+  측정하지 않았다. 걸어 들어가며 치는 첫 방도 달리기 첫 방처럼 몸을 싣게 할지는 정하지 않았다.
+
+### 2026-10-29~30 싸움 흐름·점프 발차기·달리기 입력 결정
+
+- 바짝 붙어 누르면(두 몸 사이 0.36 m에서 0.30 m로 갈수록) 몸 펀치가 가슴 높이의 짧은 훅으로 바뀐다. 기본 펀치는 그
+  거리에서 주먹이 몸 옆을 지나쳐 빗나갔다(시제품: 서 있는 상대를 계속 때리면 훅 없이는 10초에 3번, 훅이 있으면 27번
+  맞음). 훅은 팔에 먼저 막혀 다가가는 속도가 낮게 나오므로 최소 0.8배 세기로 치고 1.3배 멀리 민다(사용자: "한손으로
+  때리는건 0.8이 좋은 것 같은데"). 2026-10-30부터 몸 정면에서 35° 넘게 벗어난 상대에게는 훅이 나가지 않는다(위 결정).
+- 한 사람이 받아치지 못하고 0.8초 안에 연달아 세 번째로 맞으면, 때린 쪽 반대 방향으로 최소 2.6 m/s(2026-10-30에 4.0 m/s로 올림)로 밀려나 싸움에서
+  빠져나오고 연속 횟수는 0이 된다(사용자: "계속 싸움 안에 갇혀 있는 건 좀 별론데"). 그 뒤 0.4초 동안은 그 사람에게
+  어떤 펀치도 맞지 않는다(이미 날아오던 반대 손 펀치가 바로 다음 연속을 시작했다). 맞는 쪽이 한 대라도 맞히면 상대의 연속
+  횟수가 0이 된다. 같은 날 시험한 "팔끼리 부딪히면 서로 밀어내기"는 박자가 맞을 때 어색하게 보여 기각했다(사용자:
+  "차라리 운인 편이 더 재밌겠는데").
+- 끊기: 서 있는 사람이 맞으면, 뻗은 지 0.13초가 안 된 자기 펀치는 취소된다. 점프 중에 낸 공격은 끊기지 않는다.
+- 흐물: 맞을 때마다 팔·머리(몸통은 절반)의 힘이 잠깐 빠져 흔들린다. 세기에 따라 0.35~0.6만큼 빠지고 초당 2.5씩
+  돌아오며, 뻗고 있는 팔은 빠지지 않는다.
+- 운 펀치: 쓰러뜨리지 않은 점수 펀치는 7% 확률로 상대를 굴러 날아가게 한다(3.4 m/s, 위로 1.8 m/s). 이 구르기는 Down이
+  아니며 확률은 같은 입력이면 다시 돌려도 같게 나온다.
+- 맞불: 두 사람이 0.06초 안에 서로 맞히면 둘 다 2 m/s로 떨어지며 크게 흔들린다. 0.03초로 좁혀도 둘 다 연타할 때 3판
+  16번에서 13번으로만 줄어서(쿨다운 때문에 박자가 맞아 대부분 2프레임 안에 겹침) 0.06초를 유지한다.
+- 점프 발차기(사용자 선택: 1점+크게 밀기): 서서 점프한 공중에서 좌·우 어느 버튼을 눌러도 같은 두 발 차기가 나간다. 몸이
+  앞으로 1.6 m/s 튀어 나가며 두 다리를 엉덩이 높이로 쭉 펴고 상체를 35° 뒤로 젖힌다. 발이 0.24초 안에(맞으면 0.08초 뒤,
+  땅에 닿으면 즉시) 다시 몸 밑으로 내려와 서서 착지한다. 발에 맞은 상대는 1점을 받고 3 m/s로 밀리며 크게 흔들리고 뻗던
+  펀치가 끊긴다. 점수가 기준에 닿으면 이 발차기로도 쓰러진다. 시제품 측정: 0.35~0.65 m에서 맞고 0.8 m는 닿지 않으며,
+  약 1.1 m 밀어낸다. 연타하는 상대에게 공중 펀치로 받아치면 3판 모두 졌고, 발차기로는 1승 1패 1무였다(27번 중 26번
+  맞음, 너무 잘 맞는지는 플레이로 본다). 같은 날 리뷰("다리가 꺾여서 떨어진다")로 다리를 엉덩이를 축으로 편 채 휘두르게
+  바꿔 무릎이 최대 103°에서 53°로, 착지 때 상체 기울기가 약 32°에서 2°로 줄었다.
+- 달리기 입력(2026-10-20 "Sprint 중 손 입력은 Dropkick만"을 대체): 땅에서 달리는 중에 누르면 걸을 때와 같은 펀치·잡기다
+  (Shift로 쫓다가 누르면 원치 않는 드롭킥이 나갔다). 달리다가 점프(Space)한 공중에서 누를 때만 Dropkick이 나가고, 누른 손
+  쪽으로 돌아 날아간다(시제품: 왼쪽 -94°, 오른쪽 82°). 점프 없이 부딪혀 발이 잠깐 뜬 것은 점프로 치지 않는다(쫓기 6판 중
+  1판에서 원치 않는 드롭킥이 나갔다). 공중 드롭킥은 점프하며 올라가던 속도에 1 m/s를 더해(1.2~2.4 m/s) 땅 드롭킥보다 높이
+  난다(몸 높이 0.79 m 대 0.60 m). 달리며 때리는 펀치는 0.65~0.95 m에서 누르면 맞고(걷기 0.55~0.85 m) 0.45~0.55 m는 너무
+  가까워 빗나간다. 걷기와 달리기 모두 12번 중 8~9번 맞으며, 몸이 같이 부딪혀 대체로 1.5배쯤 더 민다(2026-10-30 재측정: 평균은 걷기·달리기
+  모두 0.83 m로 같았고 둘 다 몸이 부딪히면 2 m 넘게 밀었다. 1.5배는 맞지 않는다).
+- 기상 정렬이 목표와 반대쪽으로 굴러 90° 넘게 어긋난 채 1초 멈추면, 지금 누운 방향에서 다시 정렬을 시작한다(공중
+  드롭킥을 찬 쪽이 목표에서 173° 어긋난 채 끝까지 누워 있었다).
+
+### 2026-10-28 3인칭 카메라·마우스 시선·누르는 즉시 펀치 결정
+
+- 카메라를 공용 고정 구도에서 플레이어별 3인칭(TPS)으로 바꾼다(사용자 결정: "마우스로 바라보게 하고 움직이게
+  하자, tps 전투가 좋을 것 같다"). 마우스로 시선(좌우·위아래)을 돌리고, 캐릭터 몸은 항상 시선의 좌우 방향을
+  바라본다(벽을 잡고 있을 때만 벽을 본다). `WASD`는 시선 기준으로 움직이며 옆·뒤로 걸어도 시선 방향을 유지한다.
+  PRD 4.1의 "공용 카메라 화면 축 기준 이동과 이동 방향 자동 회전, 플레이어별 Camera 회전 없음", PRD 4.6 공용
+  카메라와 SRS-PHYS-001·SRS-CAM-001~003은 이 결정으로 대체한다. 관전자·탈락자 카메라와 네트워크로 시선을 보내는
+  방식은 아직 정하지 않았다.
+- 카메라는 캐릭터 오른쪽 어깨 너머, 머리 높이 위에서 본다(시제품 거리 2.2 m, 어깨 쪽 0.32 m, 발에서 0.95 m).
+  캐릭터와 카메라 사이에 벽·바닥·다른 플레이어 등 무엇이 오든 그 앞으로 바로 당겨져 캐릭터가 항상 보이고,
+  가린 것이 없어지면 천천히 원래 거리로 돌아간다. 어깨 쪽으로 비켜 서는 거리도 캐릭터 머리에서 검사해 벽 너머로
+  나가지 않는다.
+- 몸이 시선을 따라가는 정도(시제품 측정): 마우스를 4틱에 걸쳐 90° 돌리면 멈춘 뒤 약 0.27초 안에 3° 이내로 맞고,
+  360°/s로 계속 돌릴 때 평균 5°, 90°/s에서 2° 이내로 따라간다. 기존 상대 바라보기 회전으로는 360°/s에서 66°
+  뒤처졌다. 회전 감쇠는 가벼운 몸통 뿌리 하나가 아니라 몸 전체의 회전 속도로 잰다(뿌리 속도로 감쇠를 키우면
+  매 틱 ±35°씩 떨렸다).
+- 펀치는 버튼을 누르는 순간 나간다(사용자: "펀치를 막 때려야 되는데 안 나간다"). 0.15초 넘게 누르고 있으면 뻗던
+  손이 그대로 잡기로 바뀐다. 펀치 중에 다시 누르면 그 펀치의 타격 구간이 끝나는 즉시 다음 펀치가 나가서 같은 손으로
+  초당 약 4번 칠 수 있다. 발이 바닥에 있든 턱 위나 공중에 있든 나가고, 벽에 매달린 동안에만 누르면 잡기다. 이전에는
+  짧게 눌렀다 뗄 때 나갔고, 몸 높이가 0.065 m를 넘으면(벽 위) 공중으로 판정해 아무것도 나가지 않았다. 공중
+  발차기는 아직 없어 공중 클릭도 펀치다(2026-10-30 대체: 공중 클릭은 점프 발차기, 달리기 점프에서는 Dropkick).
+- 옆·대각선·뒤로 걸을 때 보폭을 줄이지 않는다(기존 시제품은 몸 방향과 다른 이동에서 보폭을 0.65배로 줄여 발이
+  미끄러졌다).
+- 달리기 팔 모양(같은 날 리뷰: 3인칭 뒤에서 보면 "팔이 W 모양"): 팔꿈치가 74~84°로 굽은 채 위팔이 옆으로 12~22°
+  벌어지고 뒤로 50°·앞으로 20°만 흔들려, 뒤로 간 팔뚝이 들리며 W자로 보였다. 팔꿈치는 기본 45°에 팔이 앞으로 올 때
+  20°를 더 굽히고, 위팔은 몸 쪽으로 10° 붙이고, 흔들림을 앞쪽으로 12° 옮겼다. 측정: 위팔 뒤 36°~앞 33°, 옆 1~11°,
+  팔꿈치 27~61°. 2026-10-20에 정한 "달리기는 팔을 굽혀 앞뒤로 흔든다"는 그대로다.
+  2026-10-29 리뷰("뒤로도 팔꿈치를 굽힌 상태에서 뒤로도 팔이 가야", "뒷 각도는 R2", 앞으로 가는 각도는 줄여 10° 선택)로
+  다시 바꿨다: 팔꿈치 기본 55°에 앞으로 올 때 10°, 뒤로 갈 때 35°를 더 굽히고, 흔들림 45° 중 앞쪽은 55%만, 앞쪽 치우침은
+  2°다. 측정(달리기): 위팔 뒤 51°~앞 10°.
+- 엉덩이 아랫단 피부(2026-10-29 리뷰: 3인칭 뒤에서 보면 다리를 뒤로 찰 때 몸통 모서리째 딸려 나옴): r46 메시가
+  엉덩이 보조 뼈 HipDeform_L/R(시제품이 허벅지 회전의 1/4만 따라 돌림)에 가중치를 주지 않아, 관절(0.18 m) 위
+  엉덩이까지 허벅지를 그대로 따라 돌았다. 다리는 가랑이 높이(0.20 m)까지 허벅지를 그대로 따르고, 그 위 0.20~0.30 m
+  엉덩이 띠는 HipDeform을 따르며, 한가운데 이음매 0.04 m 안은 골반에 남긴다(빌드 `R43_HIP_HELPER=.12,.20,.20,.30,.04`).
+  가랑이 아래까지 엉덩이 띠에 넣은 안(H1)은 엉덩이는 가장 안정했지만 허벅지 윗부분이 서 있는 채 아랫부분만 돌아
+  다리가 ㄱ자로 꺾여(허벅지 뼈와 최대 44°) 기각했다. 채택안 측정(달리기): 허벅지 윗부분 어긋남 최대 4°(이전 3°),
+  엉덩이 뒤쪽 출렁임 중앙값 3→2 cm(최대 4 cm 그대로). 더 줄이려면 가랑이를 깊게 하거나 엉덩이 보정 형태가 필요하다.
+- 어깨 앞 주름(2026-10-29 리뷰: 달릴 때 팔이 앞으로 가면 어깨에서 팔로 떨어지는 앞쪽이 꺾임). 원인 확인: 보정을 끄면
+  더 날카로워지고(보정 과다 아님), 오늘 이전 달리기 팔에도 있었으며, 쇄골을 같이 움직이면 더 나빠지고, 메시 둥글게·관절
+  위치·가중치 경계 조정은 효과가 없거나 다른 주름을 만들었다. 팔 뿌리가 관절 3 cm 뒤부터 통째로 돌아 굽힘이 겨드랑이 앞
+  좁은 띠에 몰리는 스키닝 구조의 한계이고, 달리기 앞쪽 흔들림 자세에 보정이 없었다. 해결(M3): 어깨 보정 기준 자세에
+  앞 20°·35°를 더하고, 앞·옆 자세 보정에만 접힌 골을 매끄럽게 메우는 단계를 넣었다(주름 둘레 16칸에 걸쳐 서서히,
+  점마다 최대 12 mm). 서 있을 때·팔이 뒤로 갈 때는 바뀌지 않는다. 측정(서 있을 때보다 25° 넘게 더 꺾인 모서리 수):
+  달리기 왼쪽 p90 63→33·최대 90→34, 오른쪽 p90 101→49·최대 111→53, 걷기는 거의 같음(최대 7→11 / 21→13).
+- 펀치 칠 때 다리(2026-10-29 리뷰: 3인칭에서 펀치마다 다리가 비틀리며 뒤로 빠져 보임 — 원래부터 같았고, 상체 비틀림의
+  0.32를 골반이 따라 돌고 준비 동작에 골반이 1.2 cm 내려앉으며 몸이 앞으로 밀렸기 때문). 플레이 장면에서는 골반이 비틀림의
+  0.10만 따라 돌고(빠진 몫은 척추가 맡아 상체 비틀림은 그대로), 내려앉지 않으며, 앞으로 밀기는 절반, 상체 숙임은 1.2배다
+  (사용자 선택 '섞음 B'). 측정: 골반 비틀림 연타 최대 7.6°→2.4°, 내려앉음 1.2→0 cm, 0.32~0.55 m 양손 모두 맞음.
+  검토용 메뉴 장면과 캡처는 기존 값 그대로다.
+- 가랑이 폭과 다리 모양(2026-10-29 리뷰: 가랑이가 너무 넓어 보이고, 앞에서 보면 다리가 살짝 O자). 가랑이 아치를 좁혀(N12)
+  바닥에서 두 다리 사이가 16.0→12.7 cm, 다리 뼈는 가운데서 0.127 m다. 뼈는 곧은데 피부가 무릎 높이에서 바깥으로 휘어
+  있어, 뼈는 두고 다리 피부만 안쪽으로 옮겼다: 무릎 위(0.11 m)까지 다리 양쪽 가장자리를 1.6 cm 안으로, 안쪽 선은
+  가랑이(0.19 m)까지, 바깥 선은 허리(0.42 m)까지 서서히 되돌린다(빌드 `LEG_TOE_IN=.016,.11,.19,.42`,
+  `R43_LEG_X=.127`). 바깥 선도 가랑이에서 되돌린 안(T5)은 엉덩이 옆이 0.9 cm 튀어나와 바꿨고, 대신 엉덩이 옆이 가랑이
+  높이에서 한쪽 1.4 cm 좁아졌다. 측정(무릎 높이 휜 정도, 서 있기 / 걷기 중앙값 / 달리기 중앙값·최대): 0.3 / 2.7 /
+  7.0·11.1 mm, 이전 2.7 / 6.2 / 8.2·15.6 mm.
+- 직접 해 보는 장면: `Assets/ProjectHotfix/Scenes/FightTest`·`ClimbTest_LowWall`·`ClimbTest_HighWall`. 검토용
+  메뉴 장면과 캡처 테스트는 기존 고정 카메라와 떼면 나가는 펀치를 그대로 쓴다.
+
+### 2026-10-26 r46 벽 오르기 결정
+
+- 벽은 보정 없이 플레이어가 직접 오른다. 서 있거나 공중에서 앞쪽 벽면(발 기준 0.3 m 이상)을 잡으면
+  매달리고, 몸은 쓰러진 사람을 들어 올리는 힘을 거꾸로 써서 잡은 손 쪽으로 끌려 올라간다. 매달린 채
+  `Space`를 누르면 무릎을 웅크렸다 펴며 위로 뛰고(시제품 3.2 m/s), 플레이어가 잡기 버튼을 놓았다가 다시
+  눌러 더 높은 곳을 잡는다. 뛰어오르는 동안에는 손이 벽에서 살짝 떨어져 있다가 점프 꼭대기에서 잡는다.
+  벽 점프 횟수 제한은 아직 없다(나중에 추가).
+- 꼭대기 0.15 m 안을 잡고 있을 때 `Space`를 누르면 꼭대기를 넘는 점프가 된다. 판정은 누르는 순간에
+  하고, 위로는 지금 높이에서 꼭대기 +0.17 m까지 오를 만큼(최소 3.2 m/s), 안쪽으로는 벽 쪽 이동 입력에
+  비례해 최대 1.4 m/s(입력 절반 이상이면 최대)를 0.2초 동안 준다. 올라서려면 플레이어가 손을 놓고 벽 쪽으로
+  움직여야 한다. 시제품에서 손 놓기는 `Space` 뒤 낮은 턱 약 0.18초·1.6 m 벽 약 0.28초 안이면 되고, 이동
+  입력은 약 0.2초 안에 시작해야 한다.
+- 손으로 몸을 넘겨 주는 동작은 모두 기각했다(2026-10-17~26: 미끄러져 올라가는 보정, 한 번 누르면 한 칸 오르기,
+  팔꿈치를 접고 매달리는 자세, 시소처럼 넘어가기, 배로 굴러 넘어간 뒤 엎드려 일어나기). 벽 점프의
+  웅크림→폄→다시 굽힘 다리 동작은 사용자 승인 동작이라 유지한다.
+- 시제품 확인: 0.55 m 턱은 바로 넘어 약 2.2초에 올라서고, 1.6 m 벽은 벽 점프를 서너 번 이어 간 뒤 꼭대기를 넘어 약 4.8초에
+  올라선다. 직접 해 보는 장면은 `Assets/ProjectHotfix/Scenes/ClimbTest_LowWall`·`ClimbTest_HighWall`이다.
+  점프 속도·넘기 판정 거리·입력 시간 창은 Alpha tuning 값이다.
+
+### 2026-10-24 r46 누운 상대 때리기 결정
+
+- 기절해 누워 있는 상대는 따로 입력 없이 평소 펀치로 때릴 수 있다. 앞쪽 약 0.8 m 안에 누운 몸이 있으면
+  펀치를 누르는 순간 허리를 숙이고(시제품 상체 약 45°, 펀치 뻗기 전 약 0.1초 안에) 팔을 아래로 내려
+  가장 가까운 몸통(없으면 가장 가까운 부위)을 친다. 맞으면 서 있는 상대를 칠 때처럼 히트스톱·이펙트·소리가
+  나고(번쩍임은 약하게, 화면 흔들림 없음) 맞은 부위가 크게 들썩이고 멀수록 약하게 따라 튀어 오르며(옆으로는
+  밀지 않는다. 튀어 오른 몸이 옆으로 미끄러져 한두 대 만에 손이 닿지 않았다), 손발과 머리가 짧게 움찔(약
+  0.1초 몸 쪽 위로 움츠렸다가 약 0.2초에 걸쳐 다시 풀어짐)한다. 움찔은 관절 힘이 아니라 바깥 힘이라
+  기절한 몸이 완전히 풀어져 있다는 2026-10-17 결정은 그대로다. 위에서 내리칠 때는 팔뚝 아래쪽이 닿아도
+  맞은 것으로 본다. 처음에는 일어나는 중인 몸처럼 절반 힘에 작은 이펙트·소리만 주었으나 때리는 맛이 없어
+  바꿨다(2026-10-24 확인). 점수·Down 누적·콤보·다시 쓰러짐은 없다(일어나는 중인 몸을 칠 때와
+  같은 규칙, 2026-10-21 결정). 일어나기 시작한 몸에는 숙이지 않고 서 있는 높이로 친다. 시제품
+  확인(가슴 옆·머리 쪽·엉덩이 옆에서 좌우 4번씩, 12번): 8번 맞고(맞을 때마다 누운 자세가 바뀌어
+  실행마다 다르다) 하나도 세지 않았다. 숙여서 치는 동안 다리가 누운 몸에 닿으면 미는 사람을 떼어 낼 때처럼
+  튕겨 내지 않고 몸 쪽으로 가는 움직임만 멈춘다(시제품 확인: 펀치마다 다리가 누운 몸 종아리에 박혔다 튕겨
+  나가 두 몸이 떨렸다. 공격자 흔들림 약 40% 감소). 숙이는 깊이·범위는 Alpha tuning 값이다.
+
+### 2026-10-22 r46 던지기 거리·쓰러진 몸 충돌 모양·부위별 잡기 결정
+
+- 잡은 대상 던지기는 링아웃을 맵 가장자리 근처에서 마무리하는 동작이다. 들고 가는 동안 빠져나가거나 끼어드는 과정이 남도록,
+  평지에서 멀리 날려 보내지 않는다. 시제품 기본값은 던질 때 더하는 속도 3 m/s(기존 4.5 m/s)이고, 몸통을 잡아 머리 위로 든 채
+  제자리에서 던지면 놓은 지점에서 약 1.8 m(기존 약 2.6 m) 날아간다. 던지는 사람이 움직이고 있으면 그 속도가 더해진다. 맵이
+  나온 뒤 다시 정하는 Alpha tuning 값이다.
+- 쓰러진 몸(기절·기상 중)의 충돌 모양은 보이는 몸(피부)에 맞춘다. 주먹·발·몸이 쓰러진 몸의 피부 안으로 파고들어 보이면 안
+  된다. 몸통은 앞뒤 두께를 그대로 두고 옆 폭만 피부에 맞추며(누운 높이는 변하지 않는다), 골반·머리 정수리·허벅지·종아리도
+  피부에 맞춘다. 시제품 기준 피부와 충돌 모양의 틈은 상위 10%가 4.9 cm에서 2.6 cm로, 쓰러진 몸을 친 주먹이 파고드는 깊이는
+  약 5 cm에서 2 cm 이하로 줄었다. 일어나는 애니메이션이 재생되는 짧은 구간(약 0.6초)은 보이는 몸과 충돌 몸이 달라 주먹이 아직
+  파고들 수 있다(후속 과제).
+- 쓰러진 몸은 어느 부위(몸통·머리·팔·다리)를 잡아도 들어 올려 던질 수 있어야 한다. 잡히는 시점과 던진 거리는 잡은 부위에 따라
+  다르다(시제품: 몸통 약 1.8 m, 다리 약 1.6 m, 머리 약 0.9 m, 한 손으로 팔 약 0.6 m). 들고 있는 동안 기절 시간이 끝나면 지금처럼
+  버둥거려 빠져나간다. 손을 놓은 직후 0.4초 동안은 던진 사람을 쓰러진 몸에서 떼어 내지 않는다(던진 몸이 아직 머리 위에 있다).
+- 서 있는 캐릭터가 기절해 누운 몸을 걷거나 뛰어 밀 때 두 몸 사이에 보이지 않는 벽이 있으면 안 된다. 피부끼리 닿아 보이고
+  (보이는 틈 약 1 cm 이하), 실제로 닿은 부위만 밀며, 어느 방향에서 밀든 어떤 자세로 누워 있든 같은 느낌이어야 한다(2026-10-21
+  결정의 "아주 조금씩 밀린다"를 대체). 기존 시제품은 충돌 모양 바깥 5 cm에서 서 있는 사람을 되밀고 그때마다 밀려남 상태(걷는
+  힘 30%)로 만들어, 6~8 cm 허공에서 멈추고 몸은 거의 밀리지 않았다. 시제품은 두 캐릭터의 피부를 직접 비교해 떼어 놓고(밀려남
+  상태 없음), 피부보다 약 5 cm 큰 서 있는 몸통 원통 대신 다리 피부 안쪽의 작은 상자가 누운 몸과 부딪친다. 시제품 확인(누운
+  자세 5종 × 방향 8개 × 걷기·달리기): 누운 몸이 밀린 거리는 걷기 11~42 cm·달리기 11~40 cm(약 2초 밀기, 기존 4~52 cm), 밀면서
+  2 cm 넘는 틈이 오래 남은 경우는 걷기 40가지 중 7(기존 26)·달리기 3(기존 23)이다. 1 cm 넘게 파고드는 경우가 걷기 2가지(처음
+  닿는 순간, 최대 1.3 cm)·달리기 8가지(최대 3 cm: 엎드린 등을 누르는 손, 누운 팔 위로 지나는 엉덩이) 남아 있다(후속 과제).
+  미는 사람의 자세도 같은 기준이다. 누운 몸에 막혀도 미는 사람의 상체가 뒤로 접히면 안 되고 몸 쪽으로 살짝 기대어
+  보여야 한다(2026-10-23 확인: 머리가 골반보다 약 7 cm 뒤로 처져 접혀 보였다). 시제품은 떼어 놓는
+  힘을 상체가 아니라 엉덩이(루트)에만 주되 몸 전체 운동량의 75%로 계산하고, 누운 몸 쪽으로 미는 걷는 힘을
+  8 m/s²로 줄인다. 확인(80가지): 머리가 골반보다 평균 약 2 cm 앞(기존 약 7 cm 뒤), 1 cm 넘게
+  파고드는 경우 걷기 1가지(최대 1.8 cm)·달리기 12가지(최대 2.7 cm), 누운 몸이 밀린 거리 걷기
+  12~44 cm·달리기 7~47 cm. 엉덩이 몫만큼만 떼어 놓으면 상체 무게에 끌려 다리가 파고들었고(달리기
+  20가지 중 17), 몸 전체만큼 떼어 놓으면 미는 사람이 튕겨 나갔다. 일어나는 동안에는 지금처럼 서 있는 사람을
+  비켜내며 15 cm 간격을 둔다. 미는 세기는 Alpha tuning 값이다.
+
+### 2026-10-21 r46 바로 누움 기상·기상 공간·기상 보호 결정
+
+- 바로 누움 GetUp은 두 손을 엉덩이 옆 바닥에 짚고(팔꿈치는 뒤) 상체를 일으킨 뒤, 손으로 바닥을 밀고 팔을 몸 옆으로
+  내리며 발 위로 체중을 실어 일어선다. 엎드림 GetUp은 바꾸지 않는다. 일어선 직후 상대 쪽으로 몸을 돌리지 않고, 플레이어가
+  이동·손 입력을 할 때부터 다시 상대를 바라본다.
+- 일어날 공간(서는 자리·두 손 짚을 자리·몸통과 팔이 올라가는 길)에 무언가 있으면 짧게 기다리며 공간을 만든다. 서 있는
+  캐릭터는 살짝 밀어내고(점수·Down·경직 없음), 움직이는 물체는 밀어내며, 고정 물체 옆에서는 누운 몸이 스스로 비켜난다.
+  손은 빈 바닥에만 짚는다. 끝내 공간이 없으면 손을 짚지 않고 팔을 몸에 붙인 채 일어난다. 밀어내는 거리·대기 시간은 맵이
+  나온 뒤 다시 정하는 Alpha tuning 값이다(현재 시제품 약 0.3 m·최대 1.2초). 대기 시간이 끝나도 서는 자리를 막는 것이
+  캐릭터뿐이면 계속 밀어내며 그대로 일어난다(붙어 서서 계속 못 일어나게 막을 수 없다). 고정 물체가 막고 있을 때만 다시 눕는다.
+  서 있는 캐릭터는 툭 치지 않고 공간을 침범한 깊이만큼 매 순간 살짝 비켜나게 한다(초당 0.3~0.8 m, 총 이동 약 0.3 m).
+  공간 대기 중에 누운 몸은 누운 자세 그대로 두고(다리를 펴지 않는다), 기절 시간이 끝나는 즉시 비켜내기를 시작한다.
+- 기절해 누워 있는 동안 서 있는 캐릭터가 걷거나 뛰어 몸에 닿은 채 밀고 들어오면 누운 몸이 아주 조금씩 밀린다(걸어서 1.5초
+  밀면 약 0.1~0.15 m). 서 있는 캐릭터와 쓰러진 몸은 서로 관통하지 않는다(피부 기준 2 cm 이상 겹치지 않음). 잡으려고 뻗는 손과
+  잡고 있는 손은 예외로 몸에 닿을 수 있다.
+- 기상 동작(굴러 정렬·공간 대기·일어서기)이 시작되면 끝날 때까지 펀치·Dropkick은 맞지만 아무것도 쌓이지 않는다(점수·Down
+  누적·콤보·다시 쓰러짐 없음). 맞으면 평소의 절반 정도만 밀리고, 맞은 표시는 작은 이펙트와 작은 소리뿐이다(히트스톱·번쩍임·
+  화면 흔들림 없음). 잡기는 통하지 않고, 누가 끼어들어도 기상이 취소되지 않는다. 누워 대기하는 동안은 지금처럼 맞고 잡힌다.
+  2026-10-20 결정의 GetUp 직후 보호 시간은 유지하되 기본값을 0.3초로 줄인다. 같은 날 처음엔 완전 무적(맞지 않음)으로
+  정했다가, 맞는 반응은 보이고 카운트만 하지 않는 쪽으로 바꿨다. 낭떠러지가 있는 맵에서 기상 중 밀림으로 떨어뜨릴 수
+  있는지는 맵이 나온 뒤 다시 본다.
+
+### 2026-10-20 r46 달리기·날아차기·기절 회복 결정
+
+- Walk와 Sprint는 다르게 읽혀야 한다. Walk는 몸통을 세우고 편 팔을 작게 앞뒤로 흔든다. Sprint는 상체를 앞으로
+  기울이고 굽힌 팔을 몸 뒤까지 크게 흔들며 무릎을 높이 든다. 상대 가까이에서 걸을 때는 팔 흔들기를 줄여 펀치 시작 자세를 유지한다.
+- Sprint 중(Sprint 입력+이동 속도 기준 이상+지면 지지)에는 손 입력이 Punch·Grab을 만들지 않는다. 좌/우 손 버튼의 새 누름은
+  Dropkick 하나를 만들고, 누른 손 쪽을 바라보도록 몸을 옆으로 돌려 발부터 날아간다. 기존 Airborne Kick/Dropkick 입력 규칙은
+  별도 결정 전까지 유지한다. (2026-10-30 대체: 땅에서 달릴 때는 펀치·잡기이고, 달리다 점프한 공중에서만 Dropkick이다.)
+- 다리가 실제로 닿은 Dropkick 명중은 서 있는 대상을 즉시 Down시키고 피격 누적을 소비한다. 이 Down은 일반 DownEpisode로
+  DownCount·groggy를 늘린다. 차는 쪽의 착지는 DropkickRecovery이며 Count·대기는 0이다.
+- GetUp은 발을 놓인 자리에 고정한 채 그 위로 일어선다. 엎드림은 팔로 밀고 일어서며, 바로 누움은 상체를 먼저 일으킨다.
+  옆으로 누웠거나 애매한 자세로 잠시 멈추면 가까운 앞/뒤 자세로 굴러 정렬한 뒤 일어난다.
+- 2026-09-08 "잡힌 채 회복" 결정을 대체한다. 잡혀 있는 동안(들림·바닥 모두) Down 대기가 끝나면 GetUp 대신 짧게 버둥거린 뒤
+  잡은 손을 끊고 빠져나온다. 이 해제는 Throw가 아니며 groggy timer를 늘리지 않는다. 버둥거리는 동안 잡은 쪽은 던질 수 있고,
+  빠져나온 대상은 일어설 때까지 다시 잡을 수 없다.
+- Down 뒤 GetUp을 마친 직후 짧은 보호 시간 동안은 어떤 공격으로도 새 Down이 시작되지 않고 물리 반응만 받는다. 보호 중
+  직접 Punch·Grab·Dropkick을 시작하면 보호는 즉시 끝난다. 버둥거림·보호 시간은 Alpha tuning 값이다(현재 시제품 1초·0.3초, 2026-10-21에 0.6초에서 변경).
+
+### 2026-09-05 공통 Grip·전 주기 변형·다방향 회복 결정
+
+- 총기 Grip은 무기 종류와 좌우에 공통인 팔 뻗기 template 하나다. 동일 template를 실제 잡은 팔에
+  적용하며 왼손·오른손 어느 쪽도 가능하다. 손 점유와 Main/Support 역할은 gameplay 정보이며
+  Pistol/LongGun별 pose나 좌우별 별도 authored clip을 만드는 근거가 아니다. fire/recoil·reload clip0 유지.
+- 리깅 QA는 걷기·뛰기 한 주기의 전 sample frame과 loop 경계에서 어깨·팔꿈치·골반·무릎의 꺾임,
+  자기교차·면 뒤집힘·국소 압축/늘어남과 육안 자연스러움을 함께 확인한다. 한 정지 자세의 PASS로 대체하지 않는다.
+- 회복 진입은 공격 방향이 아니라 Host가 확인한 실제 torso 자세와 지지면 normal을 사용한다.
+  앞·뒤·좌·우 및 대각선·임의 yaw·경사면을 지원하고, 안정 지지나 clearance가 없으면 기다린다.
+- 사용자가 권장안을 선택했다. 옆으로 누우면 현재 몸의 수평 방향을 보존하면서 가까운 앞/뒤 자세로
+  정렬한 뒤 공통 face-up/face-down GetUp을 사용한다. 좌우 전용 GetUp clip은 추가하지 않는다.
+  정렬과 GetUp은 순간이동·즉시 방향 반전 없이 연결하고 Host만 단계·완료를 판정한다.
+- DropkickRecovery와 DownEpisode는 위 시각 경로를 공유하되 gameplay state·DownCount·groggy·Down Trigger는 분리한다.
+  Upright Dropkick settle은 일어나기 없이 locomotion 복귀가 가능하며 떠 있거나 head-down이면 먼저 물리 안정화를 기다린다.
+
+
+### 2026-09-05 외형·내부 리그 적용 범위
+
+사용자가 기존 Neck 제한은 외형에 관한 것임을 명확히 했다. 보이는 목과 별도 목 외형은 0이며,
+머리를 지지하는 내부 `Chest → Neck → Head` Bone은 허용한다. r20의 내부 Neck은 이 외형 계약의 위반이 아니다.
+9월 4일 Idle/Walk/Sprint·Firearm clip0·Dropkick/shared GetUp 결정은 유지한다.
+이번 문서 동기화·후속 작업 지시는 리그/포즈 결과의 시각 승인이나 UG-C1B·Player Build 승인을 대신하지 않는다.
+
+### 0.1 2026-09-04 Action Presentation 결정
+
+- Idle은 양팔을 몸통에 붙이는 pose, Walk는 작은 앞뒤 팔 swing+보행 leg motion, Sprint는 큰 앞뒤 팔
+  swing+빠른 leg cadence를 사용하며 모두 in-place여야 한다.
+- Firearm은 기존 Pistol Main hand와 LongGun Main+Support hand 관계를 유지하되 해당 팔을 앞으로 뻗는
+  단순 공통 Grip pose를 사용하고, 별도 authored fire/recoil animation clip은 만들지 않는다.
+- Host의 bounded Rigidbody/Joint recoil이 Grip pose의 팔과 Weapon을 위로 움직이고 승인된 spring/damping으로
+  복귀시킨다. Animation frame은 Shot·Projectile·Hit·recoil authority를 갖지 않는다.
+- `DropkickRecovery`와 `DownEpisode`는 별도 gameplay state다. 두 경로는 physics settle 뒤 방향별
+  face-up/face-down GetUp presentation을 공유할 수 있지만 Dropkick 경로의 DownCount·groggy·Down Trigger는 0이다.
 
 ## 1. 제품 개요
 
@@ -132,7 +397,7 @@ InteractiveLobby 또는 Closed다.
 | SRS-PHYS-002 | Sprint 속도 또는 가속도는 Versioned Profile Multiplier를 사용하고 Authority, Collider 크기와 Gameplay Reach를 바꾸지 않아야 한다. | P1 | T/I/A | 사용자 결정 2026-08-24 |
 | SRS-PHYS-003 | Grounded 새 Hand Press는 피해가 없는 Intent 상태로 시작하고 한 Press에서 짧은 Release의 해당 손 Punch 또는 Hold의 GrabSeek 중 하나만 만들어야 한다. | P0 | T/M | PRD 1.8.0 |
 | SRS-PHYS-004 | 왼손과 오른손은 독립적으로 행동하고 서로 다른 유효 Target을 잡을 수 있어야 한다. | P0 | T | PRD 1.8.0 |
-| SRS-PHYS-005 | Grab 생성·Release·Break는 Host Contact, Target 규칙과 제한된 Grip Profile로 판정해야 한다. | P0 | T/M | PRD 1.8.0 |
+| SRS-PHYS-005 | Grab 생성·Release·Break는 Host Contact, Target 규칙과 제한된 Grip Profile로 판정해야 한다. 동적 대상의 클릭 유지 Grab 뒤 마지막 본인 손 release는 별도 Lift 조건 없이 bounded Throw를1회 적용하고, 다른 본인 손 유지·미획득·강제 취소에는 추가 Throw가 없어야 한다. | P0 | T/M | PRD 1.8.0 |
 | SRS-PHYS-006 | Jump는 제한된 Input Buffer와 Coyote Time을 지원하고 Ledge Assist는 무제한 비행이나 매달리기가 되지 않아야 한다. | P0 | T/M | PRD 1.8.0 |
 | SRS-INPUT-004 | Esc는 Lobby Cursor Mode를 열고 닫아야 한다. 열린 동안 Local 이동·Jump·Hand Command는 Neutral이지만 Host Simulation과 외부 충격은 계속되어야 한다. | P1 | T/M | 사용자 결정 2026-08-24 |
 | SRS-INPUT-005 | Cursor Mode 진입은 Punch·Kick·Dropkick·Throw·추가 Impulse 없이 pending single/chord 또는 Active Local Hand Intent를 취소해야 한다. | P1 | T | 사용자 결정 2026-08-25 |
@@ -149,8 +414,19 @@ InteractiveLobby 또는 Closed다.
 | SRS-INPUT-008 | Grounded에서 LMB/RMB를 GrabHoldThreshold 전에 quick release하면 각각 왼손/오른손 Punch 한 번을 만들고, threshold를 넘겨 hold하면 Strike 없이 해당 손 GrabSeek로 전환해야 한다. | P0 | T/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
 | SRS-INPUT-009 | Airborne non-Down에서 single quick release는 반대 down edge 없이 DualClickChordWindow가 닫힌 뒤 해당 좌/우 발 Kick으로 확정해야 한다. 반대 두 button down edge가 같은 window 안이면 두 pending을 즉시 소비해 Dropkick 한 번을 commit하고 quick release를 추가 요구해서는 안 된다. Hold threshold는 아직 commit되지 않은 single Kick pending만 취소해 해당 손/ledge GrabSeek로 전환하며 이미 commit된 Dropkick rollback은 0이어야 한다. | P0 | T/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
 | SRS-PHYS-012 | Player는 Airborne Episode당 Authority `AirAttackToken` 하나만 가져야 하며 Kick 또는 Dropkick commit이 이를 한 번 소비해야 한다. Token은 stable Grounded, GetUp 완료 또는 Round Reset에서 1로 복원되고 소비 뒤 quick tap/chord는 추가 Air attack을 만들지 않지만 hold Grab은 계속 허용해야 한다. | P0 | T | 사용자 결정 2026-08-25, PRD 1.8.0 |
-| SRS-PHYS-013 | Dropkick은 bounded forward impulse, 감소된 air steering, Kick보다 강한 bounded knockback과 짧은 DropkickRecovery/physics tumble을 사용해야 한다. Landing·종료·빗나감의 recovery/tumble은 DownEpisode·DownCount·Groggy와 TRG-DOWN-EPISODE-START를 만들지 않아야 한다. AirAttackToken이 먼저 복원돼도 Recovery 종료 전 새 Punch·Kick·Dropkick·Weapon Attack은 0이어야 한다. | P1 | T/A/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
+| SRS-PHYS-013 | Dropkick은 bounded forward impulse, 감소된 air steering, Kick보다 강한 bounded knockback과 짧은 DropkickRecovery/physics tumble을 사용해야 한다. DropkickRecovery는 DownEpisode와 별도 state이고 Landing·종료·빗나감의 recovery/tumble은 DownCount·Groggy와 TRG-DOWN-EPISODE-START를 만들지 않아야 한다. 실제 prone settle 뒤에는 Down/Ragdoll 경로의 face-up/face-down GetUp presentation을 공유할 수 있지만 gameplay state는 합치지 않아야 한다. AirAttackToken이 먼저 복원돼도 Recovery 종료 전 새 Punch·Kick·Dropkick·Weapon Attack은 0이어야 한다. | P1 | T/A/M | 사용자 결정 2026-08-25·2026-09-04, PRD 1.8.0 Addendum |
 | SRS-PHYS-014 | AuthorityHost만 Kick·Dropkick action, hit, impulse와 recovery를 확정해야 한다. 유효 Air hit는 좌우를 Action/Anchor context로 보존한 `TRG-ATTACK-HIT-CONFIRMED` SourceKind `Kick` 또는 `Dropkick`이어야 하고 Patch003/004를 적용할 수 있지만 TRG-WEAPON-HIT-CONFIRMED와 Patch011/012는 0이어야 한다. Animation·Presentation은 read-only이고 gameplay root motion은 0이어야 한다. | P0 | T/I/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
+
+| SRS-PHYS-015 | Host는 실제 torso rotation과 지지면 normal에서 front/back/left/right 회복 진입을 판별해야 한다. 임의 yaw·대각선·경사면을 지원하고 stable support·clearance 전에는 회복을 시작하지 않아야 한다. Side는 수평 방향을 보존한 연속 정렬 뒤 공통 face-up/down GetUp을 사용하며 좌우 전용 clip과 순간이동은 0이다. 정렬 중 지지/공간 상실은 재평가하고 Down/Dropkick의 episode 의미와 Count를 유지해야 한다. | P1 | T/A/M | 사용자 결정 2026-09-05 |
+
+후속 사용자 결정 — 던진 뒤 일반 충돌: 추가 Damage와 피해 누적은0이다. 벽/바닥/일반 물체·캐릭터에 대한 반복 접촉에서도 동일하다.
+물리 반응과 기존 명시적 Hazard/OOB 계약은 유지한다. 예: 벽 충돌 뒤 바닥에서 두 번 튕겨도 후속 접촉 Damage는 모두0이다.
+2026-09-09 확정 정책: [빠른 펀치·부위별 누적 후보](../artifacts/reports/R20_FAST_PUNCH_PRECISION_20260909.md)는 몸통·팔다리1점, 머리2점으로 누적한다. 넉다운 기준은10→9→8→7→6점에서 멈추며 기존 groggy 대기 시간 증가도 유지한다. 누적은 시간이 지나도 감소하지 않고 새 Down에서 소비하며, Round reset은 누적과 DownCount를 초기화한다. Down 중 추가 타격은 물리 반응만 적용하고 점수·Count·timer를 늘리지 않는다. 머리 보너스는 실제 머리 접촉에만 적용한다. 기존 항상5회 고정은 이전 비교 정책이다.
+
+2026-09-08 이전 사용자 결정: Down용 피격 누적은 시간 감소가 없고 새 Down에서 소비한다. 필요한 총 타격 수는 고정이며, DownCount는 groggy 대기 시간 증가에만 사용한다. Down 중 재피격은 물리 impulse만 허용하고 누적·새 episode·Count 증가·timer 연장은 0이다. 넉다운 대기 구간은 자세 drive/animation blend 0의 수동 ragdoll이며 유효 지지/공간과 timer 종료 뒤에만 GetUp을 시작한다. Round reset은 누적과 Count를 초기화한다. 구체적인 타격 수/시간과 공격별 피해표는 tuning이며 일반 충돌 자동 Down은 별도 미확정이다.
+(2026-10-20 대체: 잡힌 대상은 timer 종료 뒤 버둥거린 다음 Grab을 끊고 빠져나온다. 상단 2026-10-20 결정 참조.) 잡힌 대상의 timer 종료·지지/clearance가 유효하면 회복을 허용하고, 상태 표현/충돌체 전환만으로 Grab을 해제하지 않는다. 접점은 연결된 물리 부위를 따르며 하중·점프 보정·Throw impulse 한도는 대상 전체 질량으로 계산한다. 같은 대상의 여러 부위를 잡아도 대상 단위 보정/Throw 중복은0이고, Reset/실제 break는 기존 강제 해제 정책을 따른다.
+
+2026-09-17 사용자 결정 — Down 들기 보조(SRS-PHYS-005의 후속): 실제 유효 Grab과 지지된 보유자의 들기/유지 조건에서만 Down 대상에 부분 중력 보상 힘을 적용한다. 질량·관성·중력 사용 설정과 Down 자세 drive0은 보존하고, 동일 대상의 양손/복수 접점 보조는 중복하지 않는다. 마지막 손 release·강제 취소·대상/접점 상실·공중 전환은 다음 물리 계산 전에 보조0이어야 한다. 유효 마지막 release만 기존 bounded Throw1회를 만들며, 상호 잡기 자동 상승 차단과 held jump의 무게 패널티를 유지한다. 예: 양손으로 들다가 한 손만 놓으면 들기는 유지하고, 마지막 손을 놓는 tick에는 보조0·Throw1회다. 로컬 후보 검증과 정식 Host/Guest 통합 완료는 구분한다.
 
 ## 7. Weapon Combat 요구사항
 
@@ -172,7 +448,7 @@ InteractiveLobby 또는 Closed다.
 | SRS-WEAPON-014 | Pistol은 Host가 수락한 WeaponUse press edge당 semi-auto 한 발과 Spawn total Ammo 7을, LongGun은 valid WeaponUse hold·cadence의 full-auto와 total Ammo 30을 사용해야 한다. 모든 Spawn은 full Ammo로 시작하며 ReserveAmmo, ReloadCommand, Reloading, magazine 교체와 ammo pickup은 각각 0이어야 한다. | P0 | T/I/M | 사용자 결정 2026-08-26, PRD 1.8.0 |
 | SRS-WEAPON-015 | 마지막 유효 Shot 뒤 Ammo가 0이면 Host는 해당 Weapon의 Fire를 원자 중지하고 Grip/owner를 한 번 forced release해 `SpentPendingCleanup`으로 전환해야 한다. Spent는 `START 2~4초` cap에 포함되지만 Collider·pickup·Grab·fire·hit·map/Hazard interaction은 0이고 deadline/reset에서 제거해야 하며 replacement는 즉시가 아니라 다음 정규 Pulse만 사용해야 한다. | P0 | T/I | 사용자 결정 2026-08-26, PRD 1.8.0 |
 | SRS-WEAPON-016 | Host는 owner·held·phase·cadence·Ammo를 검증해 Ammo-1과 visible Projectile Spawn을 원자 처리해야 한다. Projectile은 immutable attacker·SourceWeapon·ShotSequence·AttackAction을 보존하고 fixed-step swept SphereCast의 첫 Map blocker 또는 Character hit 하나에서 끝나며 gravity `START 0`, pierce·ricochet·다중 hit 0이고 TTL·OOB·RoundResult·reset에서 제거해야 한다. Character hit의 Patch03은 Action·Target당, Patch04는 Projectile Action당 최대 한 번이어야 한다. 지연 last-shot Hit 때 source가 Spent/owner-loss면 Patch12는 `NoEligibleTarget`이며 다른 Weapon을 대신 해제해서는 안 된다. Guest Ammo·Projectile·Hit 결과 주장은 0이어야 한다. | P0 | T/I/A | 사용자 결정 2026-08-26, PRD 1.8.0 |
-| SRS-WEAPON-017 | Host는 Shot마다 bounded recoil impulse·torque와 Projectile direction을 확정해야 한다. Pistol은 narrow spread·strong single recoil, LongGun은 deterministic ShotSequence 기반 capped RecoilAccumulator·SpreadBloom과 release/gap recovery를 사용해야 한다. Visual recoil은 read-only이며 projectile·recoil의 Lever·Crane·Hook·Panel·Hazard phase·prop remote activation/impulse는 0이어야 한다. Fire·Projectile은 Playing과 SuddenDeath에서 유효하고 RoundResult부터 새 Fire·active Projectile은 0이어야 한다. | P1 | T/I/A/M | 사용자 결정 2026-08-26, PRD 1.8.0 |
+| SRS-WEAPON-017 | Host는 Shot마다 bounded recoil impulse·torque와 Projectile direction을 확정해야 한다. Pistol은 narrow spread·strong single recoil, LongGun은 deterministic ShotSequence 기반 capped RecoilAccumulator·SpreadBloom과 release/gap recovery를 사용해야 한다. 총기 종류·좌우에 공통인 팔 뻗기 template 하나를 실제 Held arm에 적용하고 별도 authored fire/recoil animation clip은 0이어야 한다. Host Rigidbody/Joint recoil이 해당 팔과 Weapon을 위로 움직이고 bounded spring/damping으로 복귀시켜야 하며 projectile·recoil의 Lever·Crane·Hook·Panel·Hazard phase·prop remote activation/impulse는 0이어야 한다. Fire·Projectile은 Playing과 SuddenDeath에서 유효하고 RoundResult부터 새 Fire·active Projectile은 0이어야 한다. | P1 | T/I/A/M | 사용자 결정 2026-08-26·2026-09-04, PRD 1.8.0 Addendum |
 
 ## 8. Patch 요구사항
 
@@ -189,6 +465,8 @@ InteractiveLobby 또는 Closed다.
 | SRS-PATCH-009 | 승인 Patch12 Catalog는 지원하는 모든 projected active set에서 실제 유효 2×2 선택을 제공해야 하며 실패를 중복 Candidate나 숨은 No-op으로 처리해서는 안 된다. Patch09의 별도 Weapon Instance desired batch2는 capacity만큼 admission하고 Patch10의 derived second wave는 `START 6~10초` 뒤 당시 capacity로 한 개만 시도하며 둘 다 backlog·재시도 0이어야 한다. Patch11은 Host-confirmed Weapon hit victim의 모든 Held Weapon Instance를 Forced Drop하되 Main·Support가 같은 Instance면 한 번만 처리하고 대상이 없으면 `NoEligibleTarget`이어야 한다. Patch12는 같은 hit의 attacker source Weapon이 Effect 시점에도 같은 attacker에게 Held일 때만 Forced Drop하고 아니면 `NoEligibleTarget`이어야 한다. 두 Effect는 Damage·Ammo·cadence를 바꾸지 않아야 하며 최종 icon·animation·VFX·SFX·layout은 Alpha 기능 Gate가 아니어야 한다. | P1 | T/I/M | PRD 1.8.0, PATCH_DESIGN 0.5.0 |
 
 ## 9. Map, Hazard와 Camera 요구사항
+
+(2026-10-28 대체: SRS-CAM-001~003과 SRS-PHYS-001의 공용 Camera·이동 방향 자동 회전은 플레이어별 3인칭 카메라와 마우스 시선으로 대체한다. 상단 2026-10-28 결정 참조.)
 
 | ID | 요구사항 | 우선순위 | 검증 | 근거 |
 |---|---|---:|---|---|
@@ -267,7 +545,7 @@ InteractiveLobby 또는 Closed다.
 | SRS-APPEAR-019 | UV, Paint Mask, Material Slot, Attachment Anchor와 필수 LOD는 Neutral, Grab, Punch, Air Kick, Dropkick/Recovery, Weapon, Down, Ragdoll, GetUp Review Pose에서 일관되어야 한다. | P1 | T/A/M | Character 기술 기준 |
 | SRS-APPEAR-020 | 2·3·4인 Shared Camera Capture에서 Character, Limb Terminal, 좌우 Punch·Air Kick, Dropkick 방향, Hand State, Weapon 종류·방향과 Player Identity를 판독할 수 있어야 한다. | P1 | A/M | 사용자 품질 요구 |
 | SRS-APPEAR-021 | 기능 ID `Pistol/LongGun/Bat/Hammer`는 각각 M1911-inspired brand-free low-poly Pistol, AK-47-inspired brand-free low-poly LongGun, logo 없는 baseball Bat와 construction sledgehammer reference role을 사용해야 한다. 실제 모델명·제조사명은 사용자-facing Text로 노출하지 않고 logo·marking·serial과 정확 복제는 0이어야 한다. | P1 | I/A/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
-| SRS-APPEAR-022 | Alpha Hybrid Animation Matrix는 locomotion·Jump phase, L/R Punch, L/R Air Kick, Dropkick·DropkickRecovery, Grab·Lift·Throw, Weapon Fire·Swing, Ragdoll·GetUp을 포함해야 한다. 모든 clip·blend·pose는 Authority state를 read-only로 표시하고 gameplay root motion·Collider·hit·impulse·Down mutation은 0이어야 하며 2·3·4인 Camera에서 원인과 방향을 구분할 수 있어야 한다. | P1 | I/A/M | 사용자 결정 2026-08-25, PRD 1.8.0 |
+| SRS-APPEAR-022 | Alpha Hybrid Presentation Matrix는 in-place Idle(팔을 몸통에 붙임)·Walk(작은 앞뒤 팔 swing+보행 leg)·Sprint(큰 앞뒤 팔 swing+빠른 leg cadence), Jump physics+procedural pose(전용 clip0, 8방향·공중 방향 변경·착지 후 Idle/Walk/Sprint 연속 전환), L/R Punch, L/R Air Kick, Dropkick·별도 non-Down DropkickRecovery, Grab·release Throw(별도 Lift 조작0), Firearm forward-arm Grip+physics recoil, Melee Swing과 Ragdoll/shared GetUp을 포함해야 한다. 별도 authored Firearm fire/recoil 및 전용 Jump/착지 clip은 0이어야 한다. 모든 clip·blend·pose·physics presentation은 Authority state를 표시하고 gameplay root motion·Collider·hit·impulse·Down mutation을 새로 만들지 않아야 하며 2·3·4인 Camera에서 원인과 방향을 구분할 수 있어야 한다. | P1 | I/A/M | 사용자 결정 2026-08-25·2026-09-04, PRD 1.8.0 Addendum |
 | SRS-APPEAR-023 | Alpha Cosmetic catalog는 `EyeSet`·`Mustache`·`Headwear` placeholder 대표 1개씩 또는 fixed size·color, 전신 배치·3축 회전, local save와 Host P2P 검증의 같은 기능 범위를 가진 동등 최소 game-authored 집합이어야 한다. 최종 조형 수량과 production-quality catalog는 Alpha Gate가 아니어야 한다. | P1 | I/T/M | 사용자 결정 2026-08-26, PRD 1.8.0 |
 
 ## 12. Local 저장, 진단과 Error 요구사항
@@ -351,16 +629,18 @@ InteractiveLobby 또는 Closed다.
 | AT-032 | 영구 비범위 검사 | Source, 설정과 Release Artifact의 Backend Service, Database, Dedicated Server, Container, Public Matchmaking, Rank와 MMR 경로가 각각 0이다. | P2 |
 | AT-033 | G5 Data-only UGC | Script, DLL, 외부 Bundle, Traversal과 Invalid Content는 Activation 전에 실패하고 유효 Content는 공식 Map Runtime을 사용한다. | P3 |
 | AT-034 | Ground/Air Tap·Hold·Chord·Token | Ground L/R quick tap은 해당 손 Punch, Airborne non-Down single quick release는 chord close 뒤 해당 발 Kick, 60/80/100ms 비교의 valid dual down-edge는 즉시 Dropkick 한 번이다. Hold threshold는 미commit single Kick만 Grab으로 취소하고 AirAttackToken은 episode당 공격 1회이며 stable Grounded·GetUp·reset에서 복원된다. | P1 |
-| AT-035 | Dropkick Authority·Patch·No-Down | Host만 Kick·Dropkick action/hit/physics를 확정하고 Dropkick impulse·air steer·knockback·recovery를 bounded하게 적용한다. Recovery/tumble의 DownEpisode·DownCount·TRG-DOWN은 0이며 SourceKind Kick/Dropkick은 Patch003/004만 발동하고 Weapon Patch011/012는 0이다. | P1 |
-| AT-036 | Hybrid Animation Matrix | Locomotion·Jump phase, L/R Punch·Air Kick, Dropkick/Recovery, Grab/Lift/Throw, Weapon Fire/Swing, Ragdoll/GetUp이 2·3·4인 Camera에서 읽히고 Animation gameplay root motion과 authority mutation은 0이다. | P1 |
+| AT-035 | Dropkick Authority·Patch·No-Down | Host만 Kick·Dropkick action/hit/physics를 확정하고 Dropkick impulse·air steer·knockback·recovery를 bounded하게 적용한다. DropkickRecovery는 DownEpisode와 별도이고 DownCount·TRG-DOWN은 0이다. Prone settle 뒤 방향별 GetUp 시각 모션 공유는 허용하지만 상태 합성은 0이며 SourceKind Kick/Dropkick은 Patch003/004만 발동하고 Weapon Patch011/012는 0이다. | P1 |
+| AT-036 | Hybrid Presentation Matrix | Idle arms-to-torso, Walk small arm swing+leg motion, Sprint large arm swing+fast leg cadence, Jump physics+procedural pose(전용 clip0, 8방향·공중 방향 변경·착지 후 Idle/Walk/Sprint 연속 전환), L/R Punch·Air Kick, Dropkick/별도 Recovery, Grab/release Throw(별도 Lift 조작0), Firearm forward-arm Grip+physics recoil, Melee Swing, Ragdoll/shared GetUp이 2·3·4인 Camera에서 읽힌다. authored Firearm fire/recoil·전용 Jump/착지 clip·Animation gameplay root motion·authority mutation은 각각 0이다. | P1 |
 | AT-037 | Weapon Archetype·W1 Air Mapping | 네 기능 ID가 brand-free M1911-inspired Pistol, AK-47-inspired LongGun, baseball Bat, construction sledgehammer로 판독되고 사용자-facing 실제 모델명·logo·marking은 0이다. W1은 승인 Air Kick/Dropkick/airborne Grab mapping을 유지하며 Airborne WeaponUse는 별도 승인 action/mode 없이는 0이다. | P1 |
 | AT-038 | FireMode·Ammo·Spent·Supply | Pistol press당 semi-auto 1발·total7, LongGun valid hold full-auto·total30, reserve/reload0이 동작한다. 마지막 Shot 뒤 Host forced release→SpentPendingCleanup 2~4초 deadline remove가 cap을 유지하고 replacement는 다음 정규 Pulse만 사용한다. | P1 |
 | AT-039 | Projectile Authority·Collision·Lifecycle | Host만 Ammo-1과 visible Projectile을 원자 생성하고 swept first hit, no pierce/ricochet, TTL·OOB·Result·reset을 통과한다. Projectile별 Patch03 Action/Target·Patch04 Action dedupe가 1회이고 delayed last-shot source Spent/owner-loss의 Patch12는 NoEligibleTarget이다. Guest Ammo/Projectile/Hit 주장과 remote impulse는 0이다. | P1 |
-| AT-040 | Recoil·Spread·Phase·Debug | Pistol narrow spread·strong single recoil과 LongGun deterministic cumulative RecoilAccumulator/SpreadBloom이 2·3·4인에서 구분된다. Fire/Projectile은 Playing+SuddenDeath에서 유효하고 RoundResult부터 0이며 Ammo·FireMode·Projectile state는 developer debug에서 검증되고 Player HUD에는 0이다. | P1 |
+| AT-040 | Recoil·Spread·Phase·Debug | 좌우 어느 손이든 같은 팔 뻗기 Grip template을 적용하고, Host Rigidbody/Joint recoil만 해당 팔·Weapon을 위로 움직여 복귀시킨다. authored fire/recoil clip은 0이며 Pistol narrow spread·strong single recoil과 LongGun deterministic cumulative RecoilAccumulator/SpreadBloom이 2·3·4인에서 구분된다. Fire/Projectile은 Playing+SuddenDeath에서 유효하고 RoundResult부터 0이며 Ammo·FireMode·Projectile state는 developer debug에서 검증되고 Player HUD에는 0이다. | P1 |
 | AT-041 | Alpha Match UI 허용 목록 | AT-042의 local Esc menu를 제외한 gameplay UI에는 persistent timer·alive·ammo·killfeed·result panel이 각각 0이고 transient 3·2·1·between-round Patch·OpponentLeft/HostLoss/error와 on-demand Tab만 나타난다. Tab은 Score·Active Patch 외 정보를 0개 표시하고 Ammo는 developer debug에만 있다. | P1 |
 | AT-042 | Match Esc Non-pausing Menu | Host와 Guest 각각 Match menu를 열어도 Authority simulation·Round timer·Hazard·외부 physics가 계속되고 local gameplay Input만 Neutral이다. 닫은 뒤 Mouse all-up 전 Hand·Weapon 오발은 0이다. | P1 |
 | AT-043 | Guest Leave·Disconnect·Forfeit Matrix | Lobby와 Match의 2·3·4인에서 explicit Leave는 grace 없이, unexpected disconnect는 30초 physical/vulnerable grace 뒤 timeout Forfeit로 처리된다. Reconnect는 Alive/Spectator state로 수렴하고 Forfeit는 PatchAuthor 0이며 permanent participant 2명 이상은 계속, 1명은 Score·Patch 0과 OpponentLeft 뒤 Lobby로 복귀한다. | P1 |
 | AT-044 | Alpha 품질 범위 | Greybox InteractiveLobby, 최소 placeholder Cosmetic catalog, Korean-only, BGM 0과 고정 개발 mix의 기본 combat·weapon·environment SFX만으로 Alpha 기능 Gate를 통과하며 StringTable·fallback font·MainMenu key help, audio channel control과 production Lobby/Cosmetic/Audio polish는 요구하지 않는다. | P1 |
+
+| AT-045 | 다방향 회복·전 주기 변형 | Front/back/left/right·대각선·360° yaw·경사면에서 Host 진입 판별, support/clearance 대기, side 정렬→shared GetUp·방향 보존·중복 진입 방지·중단/reset·Down/Dropkick Count 분리를 검증한다. Walk/Sprint 전 sample frame·loop와 양손 공통 Grip에서 관절 과굴곡·자기교차·뒤집힘을 검사하고 실제 동작을 육안 확인한다. | P1 |
 
 ## 16. 실제 미결정 사항
 
@@ -395,9 +675,9 @@ Alpha 품질 범위도 고정 결정이다.
 
 ## 17. 완전성 선언
 
-- 요구사항 ID: 보존 Category Prefix 전체에서 총 186개이며 Prefix별 001부터 연속·Unique다.
-  SYS 27, GAME 7, INPUT 9, PHYS 14, CAM 6, ROUND 6, PATCH 9, MAP 10, NET 15,
+- 요구사항 ID: 보존 Category Prefix 전체에서 총 187개이며 Prefix별 001부터 연속·Unique다.
+  SYS 27, GAME 7, INPUT 9, PHYS 15, CAM 6, ROUND 6, PATCH 9, MAP 10, NET 15,
   LOBBY 10, APPEAR 23, WEAPON 17, UI 6, STEAM 8, SEC 5, NFR 11, ERR 3이다.
-- Acceptance ID: AT-001..044, 연속·Unique 44개다.
+- Acceptance ID: AT-001..045, 연속·Unique 45개다.
 - 모든 요구사항 행은 우선순위, 검증과 Source를 선언한다.
 - 정확한 Protocol 직렬화, Crypto Transcript, Hash 수식과 반복 Fixture 횟수는 이 Lean SRS에서 의도적으로 제외한다.

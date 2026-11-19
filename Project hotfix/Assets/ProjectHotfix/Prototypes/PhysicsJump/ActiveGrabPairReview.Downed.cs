@@ -17,7 +17,7 @@ namespace ProjectHotfix.PhysicsJump
         private readonly List<Rigidbody> _pushedParts=new List<Rigidbody>();
         private bool PushDowned(int index,Vector3 desired)
         {
-            var player=Players[index];var rig=player.Rig;var other=Players[1-index];
+            var player=Players[index];var rig=player.Rig;var other=Players[Downed(index)];
             // Not while reaching for or holding it (that is a grab, not a shove) or while it flies in a dropkick.
             if(desired.sqrMagnitude<.0001f||rig.RagdollActive||!Active(other)||!other.Rig.RagdollActive||other.Rig.Knockdown.Rising||other.Rig.Dropkicking||player.Hands.Any(h=>h.Phase!=HandPhase.Idle))return false;
             var dir=desired.normalized;var goal=Mathf.Min(DownedPushMax,desired.magnitude*DownedPushShare);var from=rig.Actor.Motor.Body.position;
@@ -47,7 +47,7 @@ namespace ProjectHotfix.PhysicsJump
         public float LowStrikeRange=.8f,LowStrikeCone=.5f;
         private bool AimLowStrike(int index)
         {
-            var player=Players[index];var rig=player.Rig;var other=Players[1-index];var any=false;
+            var player=Players[index];var rig=player.Rig;var other=Players[Downed(index)];var any=false;
             var lying=PhysicalPunches!=null&&!rig.RagdollActive&&Active(other)&&other.Rig.KnockedDown&&!other.Rig.Knockdown.Rising;
             var root=rig.Actor.Motor.Body;var forward=Vector3.ProjectOnPlane(root.rotation*Vector3.forward,Vector3.up).normalized;
             for(var side=0;side<2;side++)
@@ -84,29 +84,33 @@ namespace ProjectHotfix.PhysicsJump
         // the trunk lagged behind each jolt, leaning ~15 deg back (2026-10-23 review: the pushing player looked folded).
         // Walking off or along the body is not capped.
         public float DownedPressAcceleration=8f;
-        private readonly Vector3[] _pressInto=new Vector3[2];
+        private readonly Vector3[] _pressInto=new Vector3[MaxPlayers];
         private Vector3 EasePressIntoDowned(int index,Vector3 force)
         {
             var into=_pressInto[index];if(into==Vector3.zero)return force;
             var limit=Players[index].Rig.TotalMass*DownedPressAcceleration;var ahead=Vector3.Dot(force,into);
             return ahead>limit?force-into*(ahead-limit):force;
         }
-        private readonly SkinContactCloud[] _skinClouds=new SkinContactCloud[2];
-        private readonly float[] _risingFor=new float[2];
-        private readonly List<Rigidbody>[] _skinTouched={new List<Rigidbody>(),new List<Rigidbody>()};
+        private readonly SkinContactCloud[] _skinClouds=new SkinContactCloud[MaxPlayers];
+        private readonly float[] _risingFor=new float[MaxPlayers];
+        private readonly int[] _separatedFrom={-1,-1,-1,-1};
+        private readonly List<Rigidbody>[] _skinTouched={new List<Rigidbody>(),new List<Rigidbody>(),new List<Rigidbody>(),new List<Rigidbody>()};
         private readonly Dictionary<Rigidbody,(Vector3 push,float deepest)> _skinPush=new Dictionary<Rigidbody,(Vector3,float)>();
         private readonly Dictionary<Rigidbody,(Vector3 push,float deepest)> _skinYield=new Dictionary<Rigidbody,(Vector3,float)>();
         private SkinContactCloud SkinCloud(int index)=>_skinClouds[index]??=new SkinContactCloud(Players[index].Rig.Actor);
         private void SeparateFromDowned(int index)
         {
-            var player=Players[index];var rig=player.Rig;var other=Players[1-index];var downedRig=other.Rig;_skinTouched[index].Clear();_pressInto[index]=Vector3.zero;
+            // One downed body at a time: the nearest one lying (Downed). Another lying beside it is met by the standing
+            // capsule alone.
+            var downedIndex=Downed(index);if(_separatedFrom[index]!=downedIndex){_separatedFrom[index]=downedIndex;_risingFor[index]=0;}
+            var player=Players[index];var rig=player.Rig;var other=Players[downedIndex];var downedRig=other.Rig;_skinTouched[index].Clear();_pressInto[index]=Vector3.zero;
             _risingFor[index]=Active(other)&&downedRig.RagdollActive&&downedRig.Knockdown.Rising?_risingFor[index]+_stepSeconds:0;
             var active=Active(other)&&downedRig.RagdollActive&&!downedRig.Dropkicking&&!player.Hands.Any(h=>h.Phase!=HandPhase.Idle)&&player.HandsIdleSeconds>=DownedReleaseGrace;
             IgnoreDownedWithRoot(index,active&&!downedRig.Knockdown.Rising);
             if(!active)return;
             if(Vector3.ProjectOnPlane(downedRig.Actor.Motor.Body.position-rig.Actor.Motor.Body.position,Vector3.up).sqrMagnitude>2.5f*2.5f)return;
             var gap=downedRig.Knockdown.Rising?Mathf.Lerp(DownedSkinGap,DownedRisingMargin,_risingFor[index]/DownedRisingBlend):DownedSkinGap;
-            var walker=SkinCloud(index);var downed=SkinCloud(1-index);walker.Update(Tick);downed.Update(Tick);
+            var walker=SkinCloud(index);var downed=SkinCloud(downedIndex);walker.Update(Tick);downed.Update(Tick);
             var reach=downed.Bounds;reach.Expand(2*(gap+DownedPushContact));
             if(!reach.Intersects(walker.Bounds))return;
             downed.BuildGrid();_skinPush.Clear();_skinYield.Clear();
@@ -186,9 +190,10 @@ namespace ProjectHotfix.PhysicsJump
         // are unchanged. All of it is undone as soon as the separation stops (hands busy, a dropkick, getting up done),
         // and only pairs set here are restored.
         public Vector3 LegCoreSize=new Vector3(.18f,.27f,.10f);public float LegCoreBottom=.06f;
-        private readonly List<(Collider a,Collider b)>[] _rootIgnores={new List<(Collider,Collider)>(),new List<(Collider,Collider)>()};
-        private readonly BoxCollider[] _legCores=new BoxCollider[2];
-        private readonly (Vector3 center,Vector3 inertia,Quaternion rotation,bool autoCenter,bool autoInertia)[] _legCoreMass=new (Vector3,Vector3,Quaternion,bool,bool)[2];
+        private readonly List<(Collider a,Collider b)>[] _rootIgnores={new List<(Collider,Collider)>(),new List<(Collider,Collider)>(),new List<(Collider,Collider)>(),new List<(Collider,Collider)>()};
+        private readonly BoxCollider[] _legCores=new BoxCollider[MaxPlayers];
+        private readonly (Vector3 center,Vector3 inertia,Quaternion rotation,bool autoCenter,bool autoInertia)[] _legCoreMass=new (Vector3,Vector3,Quaternion,bool,bool)[MaxPlayers];
+        private readonly HashSet<Collider> _downedShapes=new HashSet<Collider>();
         // Only while the body lies: a body getting up turns its standing capsule on, which met the walker's sunk-in legs
         // and dropped the rise (2026-10-22, a body that struggled free beside its grabber). Undone pair by pair once the
         // two no longer overlap (undoing it deep inside threw them apart); all at once when this player itself goes down.
@@ -205,9 +210,21 @@ namespace ProjectHotfix.PhysicsJump
                 }
                 if(list.Count==0||now)SetLegCore(index,false);return;
             }
-            SetLegCore(index,true);
+            SetLegCore(index,true);if(Players.Length>2)IgnoreCoreOthers(index);
             // Re-checked every tick: re-enabling a collider clears its ignore pairs.
-            var count=Players[1-index].Rig.Knockdown.CopyDynamicBodies(_knockdownBodies);
+            var count=Players[Downed(index)].Rig.Knockdown.CopyDynamicBodies(_knockdownBodies);
+            // With more than two players the body lain beside can change: pairs left from another body are given back
+            // (once the two no longer overlap, as above).
+            if(Players.Length>2&&list.Count>0)
+            {
+                _downedShapes.Clear();for(var i=0;i<count;i++)foreach(var shape in _knockdownBodies[i].GetComponents<Collider>())_downedShapes.Add(shape);
+                for(var i=list.Count-1;i>=0;i--)
+                {
+                    var (a,b)=list[i];if(b!=null&&_downedShapes.Contains(b))continue;
+                    if(a!=null&&b!=null&&a.enabled&&b.enabled&&Physics.ComputePenetration(a,a.transform.position,a.transform.rotation,b,b.transform.position,b.transform.rotation,out _,out _))continue;
+                    if(a!=null&&b!=null)Physics.IgnoreCollision(a,b,false);list.RemoveAt(i);
+                }
+            }
             foreach(var own in Players[index].Rig.Actor.Motor.Body.GetComponents<Collider>())
             {
                 if(!own.enabled||own.isTrigger||own==_legCores[index])continue;
@@ -236,7 +253,24 @@ namespace ProjectHotfix.PhysicsJump
             foreach(var link in rig.Links)if(link.Shape!=null)Physics.IgnoreCollision(core,link.Shape,true);
             foreach(var own in rig.Knockdown.Colliders)if(own!=null)Physics.IgnoreCollision(core,own,true);
             foreach(var own in body.GetComponents<Collider>())if(own!=core)Physics.IgnoreCollision(core,own,true);
-            var other=Players[1-index].Rig;foreach(var link in other.Links)if(link.Shape!=null)Physics.IgnoreCollision(core,link.Shape,true);
+            IgnoreCoreOthers(index);
+        }
+        // The leg core meets a downed body's proxies and nothing else: not the other players standing (their links,
+        // root capsule and own leg core) nor the skin patches between standing players. With two players the only other
+        // is the body lying there; with more, someone can stand beside (a skin patch of theirs inside this player's
+        // legs met the core and the bodies were thrown, 20 m/s, 2026-11-12), and a collider switched on again (a player
+        // getting up) has lost its ignores, so with more than two this is done every step the core is on.
+        private void IgnoreCoreOthers(int index)
+        {
+            var core=_legCores[index];if(core==null||!core.enabled)return;
+            for(var o=0;o<Players.Length;o++)
+            {
+                if(o==index||Players[o].Rig==null)continue;
+                foreach(var link in Players[o].Rig.Links)if(link.Shape!=null)Physics.IgnoreCollision(core,link.Shape,true);
+                if(Players.Length<=2)continue;
+                foreach(var shape in Players[o].Rig.Actor.Motor.Body.GetComponents<Collider>())if(shape!=null&&shape.enabled)Physics.IgnoreCollision(core,shape,true);
+            }
+            if(Players.Length>2)StandingContacts?.IgnorePatches(core);
         }
     }
 }
