@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace ProjectHotfix.PhysicsJump
 {
     // Third-person fight (2026-10-28 review: "마우스로 바라보게 하고 움직이게 하자, tps 전투"). The mouse turns player 1's view
-    // (yaw, pitch) and the body faces the view's yaw; WASD (and player 2's arrows) move relative to the view. The camera
+    // (yaw, pitch) and the body faces the view's yaw; WASD move relative to the view. The camera
     // orbits behind player 1 and is pulled in front of anything between it and the character, so the character is never
     // hidden. Esc frees the cursor (and pauses input, as before).
     public sealed partial class ActiveGrabPairReview
@@ -167,11 +167,17 @@ namespace ProjectHotfix.PhysicsJump
             var yaw=Mathf.LerpAngle(_previousLookYaw,LookYaw,alpha);var pitch=Mathf.Lerp(_previousLookPitch,LookPitch,alpha);
             var rotation=Quaternion.Euler(pitch,yaw,0);
             var free=FreeViewWeight;var freeHeight=_freeViewHeight<0?FreeViewStandingHeight:_freeViewHeight;
-            var root=Vector3.Lerp(_previousRoot,_currentRoot,alpha);var head=root+Vector3.up*Mathf.Lerp(CameraHead,freeHeight*.5f,free);
+            var root=Vector3.Lerp(_previousRoot,_currentRoot,alpha);
             var back=rotation*Vector3.back;
             _cameraIgnore.Clear();
             var rig=Players[ViewIndex].Rig;_cameraIgnore.Add(rig.Actor.Motor.Body);foreach(var link in rig.Links)_cameraIgnore.Add(link.Body);
             if(rig.Knockdown!=null)foreach(var body in KnockdownBodies(rig))_cameraIgnore.Add(body);
+            // Lying down the root sits a few cm into the floor (2026-11-19, P00 roof: -.03 to -.09 m), so the free view's
+            // casts started with their sphere already on the floor, read it as a wall at 0 m, and the view closed in to
+            // its least distance on a pivot at floor height: inside the body lying there. The free view's pivots are
+            // lifted to start a sphere's width clear of the floor.
+            if(free>0)root+=Vector3.up*(FreeViewLift(root,freeHeight*.5f)*free);
+            var head=root+Vector3.up*Mathf.Lerp(CameraHead,freeHeight*.5f,free);
             // The pivot: from inside the head up and over the shoulder, kept short of anything in the way.
             var shoulder=root+Vector3.up*Mathf.Lerp(CameraPivotHeight,freeHeight,free)+Quaternion.Euler(0,yaw,0)*Vector3.right*(CameraShoulder*(1-free))-head;
             // Stepped by hand (tests, captures) the easing runs on the simulated time since the last frame.
@@ -182,7 +188,42 @@ namespace ProjectHotfix.PhysicsJump
             // as CameraSettle has it: the character is in view, and the view does not pump.
             var full=Mathf.Lerp(CameraDistance,FreeViewDistance,free);
             level=Mathf.Max(CameraMinimumDistance,CameraClear(pivot,back,full,out narrow));
-            View.transform.SetPositionAndRotation(pivot+back*CameraSettle(ref _boom,full,level,Mathf.Max(CameraMinimumDistance,narrow),dt),rotation);
+            var camera=pivot+back*CameraSettle(ref _boom,full,level,Mathf.Max(CameraMinimumDistance,narrow),dt);
+            View.transform.SetPositionAndRotation(ClearOfOwnBody(camera),rotation);
+        }
+        // How far the free view's head point (offset above the root) is to be raised to start CameraFloorClearance
+        // above the sphere's touch with the level ground under the body (bodies and props on rigidbodies are not ground).
+        public float CameraFloorClearance=.06f,CameraOwnClearance=.15f;
+        private readonly RaycastHit[] _viewGroundHits=new RaycastHit[16];
+        private readonly Collider[] _ownOverlaps=new Collider[32];
+        private float FreeViewLift(Vector3 root,float offset)
+        {
+            const float above=1f;
+            var count=gameObject.scene.GetPhysicsScene().Raycast(root+Vector3.up*above,Vector3.down,_viewGroundHits,above+1.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var ground=float.NegativeInfinity;
+            for(var i=0;i<count;i++){var hit=_viewGroundHits[i];if(hit.collider!=null&&hit.rigidbody==null&&hit.distance>0)ground=Mathf.Max(ground,hit.point.y);}
+            return float.IsNegativeInfinity(ground)?0:Mathf.Max(0,ground+CameraRadius+CameraFloorClearance-(root.y+offset));
+        }
+        // The casts pass through the viewed body on purpose (it must never pull the view in), so nothing kept the camera
+        // out of it: wherever the view ends up, it is moved CameraOwnClearance clear of the body's colliders (out along
+        // the nearest point, or up when it is inside one). All layers: a knocked-down body's parts are on Ignore Raycast.
+        private Vector3 ClearOfOwnBody(Vector3 camera)
+        {
+            var physics=gameObject.scene.GetPhysicsScene();
+            for(var pass=0;pass<3;pass++)
+            {
+                var count=physics.OverlapSphere(camera,CameraOwnClearance,_ownOverlaps,~0,QueryTriggerInteraction.Ignore);
+                var moved=false;
+                for(var i=0;i<count;i++)
+                {
+                    var collider=_ownOverlaps[i];var body=collider.attachedRigidbody;if(body==null||!_cameraIgnore.Contains(body))continue;
+                    var away=camera-collider.ClosestPoint(camera);var distance=away.magnitude;
+                    if(distance<1e-4f){camera+=Vector3.up*CameraOwnClearance;moved=true;continue;}
+                    if(distance<CameraOwnClearance){camera+=away/distance*(CameraOwnClearance-distance);moved=true;}
+                }
+                if(!moved)break;
+            }
+            return camera;
         }
         // The length a boom is shown at this frame: level is as far as walls and floors let it go, narrow as far as
         // anything at all does.

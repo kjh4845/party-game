@@ -98,6 +98,37 @@ namespace ProjectHotfix.Physics.Tests
             yield return null;
         }
 
+        // Knocked down, the view never goes into the body it watches (2026-11-19: lying, the root sits a few cm into the
+        // floor, the free view's casts started with their sphere on the floor, read it as a wall at 0 m, and put the
+        // camera at its least distance from a pivot at floor height, inside the body lying there). Four falls, the view
+        // turning all the while, level, looking up from the floor and looking down on the body.
+        [UnityTest] public IEnumerator KnockedDownTheCameraStaysOutOfTheBody()
+        {
+            Create(false);var rig=_pair.Players[0].Rig;var counts=1/_pair.LookSensitivity;var mesh=new Mesh();var closest=float.MaxValue;var down=0;
+            foreach(var push in new[]{new Vector3(.6f,0,-1.6f),new Vector3(0,0,1.8f),new Vector3(1.7f,0,.2f),new Vector3(-1.7f,0,-.4f)})
+            {
+                Assert.IsTrue(Until(900,()=>!rig.RagdollActive),"did not get up");
+                Assert.IsTrue(Until(600,()=>rig.BeginKnockdown(push)),"could not be knocked down again");
+                for(var i=0;i<600&&rig.RagdollActive;i++)
+                {
+                    var pitch=i<200?8f:i<400?-40f:70f;
+                    Tick(new Vector2(1.5f*counts,(_pair.LookPitch-pitch)*counts*.2f));_pair.Present(1);down++;
+                    closest=Mathf.Min(closest,SkinDistance(rig,_pair.View.transform.position,mesh));
+                }
+            }
+            Debug.Log($"Downed camera: nearest own skin {closest:F3} m over {down} ticks down");
+            Assert.Greater(down,400,"was hardly down");
+            Assert.Greater(closest,.08f,"the camera went into the body it watches");
+            yield return null;
+        }
+        private static float SkinDistance(ActiveUpperBodyReview rig,Vector3 point,Mesh mesh)
+        {
+            var skin=rig.Actor.Pose.GetComponentInChildren<SkinnedMeshRenderer>();skin.BakeMesh(mesh,true);
+            var m=skin.transform.localToWorldMatrix;var best=float.MaxValue;
+            foreach(var v in mesh.vertices)best=Mathf.Min(best,(m.MultiplyPoint3x4(v)-point).sqrMagnitude);
+            return Mathf.Sqrt(best);
+        }
+
         [UnityTest] public IEnumerator OutOfTheRoundTheViewFollowsThePlayerStillIn()
         {
             Create(true);var players=_pair.Players;var counts=1/_pair.LookSensitivity;
