@@ -57,9 +57,27 @@ namespace ProjectHotfix.Physics.Tests
                 Assert.That(solid.Any(o=>o!=box&&o!=core&&Vector3.Distance(o.bounds.center,new Vector3(-b.center.x,b.center.y,-b.center.z))<.01f&&Vector3.Distance(o.bounds.size,b.size)<.01f),Is.True,box.name+" has its twin across the middle");
             }
             Assert.That(map.GetComponentsInChildren<MeshFilter>().All(f=>f.sharedMesh!=null),Is.True,"every model of the kit was found");
+            // The street has its roads and no block of the town stands on one (each model's roof is its origin; its
+            // name ends in its width).
+            var roads=ConstructionDropGreybox.Roads;var town=map.GetComponentsInChildren<Transform>().Where(t=>t.parent!=null&&t.parent.name=="Town").ToArray();
+            Assert.That(roads.Length,Is.GreaterThan(1));Assert.That(map.GetComponentsInChildren<Transform>().Any(t=>t.name=="P00_Street"),Is.True);
+            Assert.That(town.Length,Is.GreaterThan(15),"the town is still a town");
+            Debug.Log($"MAP P00 ground: {ConstructionDropGreybox.InfillCount} low buildings, {ConstructionDropGreybox.ParkCount} parks, {ConstructionDropGreybox.CarParkCount} car parks, {ConstructionDropGreybox.TreeCount} trees in {map.GetComponentsInChildren<Transform>().First(t=>t.name=="INFILL").GetComponentsInChildren<Renderer>().Length} meshes");
+            Assert.That(ConstructionDropGreybox.InfillCount,Is.GreaterThan(100),"and the ground between its towers is built on");
+            Assert.That(ConstructionDropGreybox.ParkCount,Is.GreaterThan(10),"with parks");Assert.That(ConstructionDropGreybox.CarParkCount,Is.GreaterThan(10),"car parks");Assert.That(ConstructionDropGreybox.TreeCount,Is.GreaterThan(150),"and trees");
+            Assert.That(map.GetComponentsInChildren<Transform>().First(t=>t.name=="INFILL").GetComponentsInChildren<Renderer>().Length,Is.LessThan(25),"as a mesh for each kind and colour, not one for each thing");
+            foreach(var block in town)foreach(var road in roads)
+                Assert.That(ConstructionDropGreybox.OnRoad(road,block.position.x,block.position.z,float.Parse(block.name.Substring("P00_Block".Length))),Is.False,$"{block.name} at {block.position} stands on the road at {road.at}");
             Assert.That(core.GetComponentInParent<ReviewNoGrip>(),Is.Not.Null,"the core is never held");
             Assert.That(core.bounds.max.y,Is.LessThanOrEqualTo(-roof.y+.001f),"it starts under the slab");
             Assert.That(core.bounds.extents.x,Is.LessThan(roof.x*.5f-.3f));Assert.That(core.bounds.extents.z,Is.LessThan(roof.z*.5f-.3f),"and is set in from its sides");
+            // What is seen of the tower is what is met: its model lies on the box's faces, nothing proud of them to
+            // look like a ledge, nothing short of them to leave a body sliding down the air.
+            var tower=map.GetComponentsInChildren<Transform>().First(t=>t.name=="P00_Tower").GetComponentsInChildren<Renderer>();
+            Assert.That(tower.Length,Is.GreaterThan(0));var seen=tower[0].bounds;foreach(var r in tower)seen.Encapsulate(r.bounds);
+            Assert.That(seen.extents.x,Is.EqualTo(core.bounds.extents.x).Within(.005f),"the tower's faces east and west");Assert.That(seen.extents.z,Is.EqualTo(core.bounds.extents.z).Within(.005f),"north and south");
+            Assert.That(seen.center.x,Is.EqualTo(0).Within(.005f));Assert.That(seen.center.z,Is.EqualTo(0).Within(.005f));
+            Assert.That(seen.max.y,Is.EqualTo(core.bounds.max.y).Within(.005f),"it meets the slab");Assert.That(seen.min.y,Is.EqualTo(ConstructionDropGreybox.Street).Within(.05f),"and the street");
             Assert.That(_pair.FloorSize,Is.EqualTo(roof));
             Assert.That(_pair.View.clearFlags,Is.EqualTo(CameraClearFlags.Skybox));Assert.That(_pair.View.farClipPlane,Is.GreaterThan(600f),"the view reaches the far skyline");
             Assert.That(RenderSettings.fog,Is.True);Assert.That(RenderSettings.skybox,Is.Not.Null);
@@ -82,6 +100,51 @@ namespace ProjectHotfix.Physics.Tests
             Debug.Log($"MAP P00 fight: {hits} hits in 10 s after the countdown, {_pair.AliveCount} of 4 in");
             Assert.That(hits,Is.GreaterThan(3),"the bots meet and fight");
             yield return null;
+        }
+
+        // The background moves (ConstructionDropMotion) and is only looked at: it has no bodies, it stands still while
+        // the review is stepped by hand, and run for two minutes its cars keep their lanes, wait at the lights, never
+        // overlap one another along a road or across a crossing, while the crane swings and the hoist runs.
+        [UnityTest] public IEnumerator TheBackgroundMovesAndItsCarsNeverMeet()
+        {
+            Create();
+            var map=_scene.GetRootGameObjects().Single(o=>o.name=="MAP_P00_CONSTRUCTION_DROP");var motion=map.GetComponent<ConstructionDropMotion>();
+            Assert.That(motion,Is.Not.Null);Assert.That(motion.Lanes.Length,Is.EqualTo(2*ConstructionDropGreybox.Roads.Count(r=>r.Through)));
+            Assert.That(map.GetComponentsInChildren<Rigidbody>().Length,Is.EqualTo(0),"nothing in the background is a body");
+            Assert.That(motion.CraneTop,Is.Not.Null);Assert.That(motion.Hoist,Is.Not.Null);Assert.That(motion.Clouds,Is.Not.Null);Assert.That(motion.Beacon,Is.Not.Null);
+            for(var i=0;i<30;i++)Tick();
+            yield return null;
+            Assert.That(motion.Clock,Is.EqualTo(0f),"stepped by hand, the background waits to be advanced");
+            var cars=motion.Lanes.SelectMany(l=>l.Cars.Select((c,i)=>(lane:l,index:i,car:c))).ToArray();
+            Assert.That(cars.Length,Is.GreaterThan(30));
+            var across=cars.Select(c=>c.lane.AlongX?c.car.position.z:c.car.position.x).ToArray();var went=new float[cars.Length];var stopped=new bool[cars.Length];var wentAfter=new bool[cars.Length];
+            float craneLow=float.MaxValue,craneHigh=float.MinValue,hoistLow=float.MaxValue,hoistHigh=float.MinValue,closest=float.MaxValue;
+            for(var step=0;step<7200;step++)
+            {
+                var before=cars.Select(c=>c.lane.At[c.index]).ToArray();
+                motion.Advance(Dt);
+                for(var a=0;a<cars.Length;a++)
+                {
+                    var moved=Mathf.Abs(cars[a].lane.At[cars[a].index]-before[a]);if(moved<50f)went[a]+=moved;
+                    var speed=cars[a].lane.Speed[cars[a].index];if(speed<.05f)stopped[a]=true;else if(stopped[a]&&speed>5f)wentAfter[a]=true;
+                    var pa=cars[a].car.position;float la=cars[a].lane.Lengths[cars[a].index]*.5f,ax=cars[a].lane.AlongX?la:.95f,az=cars[a].lane.AlongX?.95f:la;
+                    Assert.That(cars[a].lane.AlongX?pa.z:pa.x,Is.EqualTo(across[a]).Within(.001f),"a car keeps its lane");
+                    for(var b=a+1;b<cars.Length;b++)
+                    {
+                        var pb=cars[b].car.position;float lb=cars[b].lane.Lengths[cars[b].index]*.5f,bx=cars[b].lane.AlongX?lb:.95f,bz=cars[b].lane.AlongX?.95f:lb;
+                        var gap=Mathf.Max(Mathf.Abs(pa.x-pb.x)-ax-bx,Mathf.Abs(pa.z-pb.z)-az-bz);closest=Mathf.Min(closest,gap);
+                        if(gap<0)Assert.Fail($"two cars overlap by {-gap:F2} m after {step*Dt:F1} s at {pa} and {pb} (lights: along z {motion.AlongZGreen}, along x {motion.AlongXGreen})");
+                    }
+                }
+                var yaw=Mathf.DeltaAngle(motion.CraneYaw,motion.CraneTop.eulerAngles.y);craneLow=Mathf.Min(craneLow,yaw);craneHigh=Mathf.Max(craneHigh,yaw);
+                hoistLow=Mathf.Min(hoistLow,motion.Hoist.position.y);hoistHigh=Mathf.Max(hoistHigh,motion.Hoist.position.y);
+            }
+            Debug.Log($"MAP P00 motion: {cars.Length} cars in {motion.Lanes.Length} lanes over 120 s: least gap between any two {closest:F2} m, {went.Count(w=>w>200f)} drove over 200 m, {stopped.Count(s=>s)} stopped at some time and {wentAfter.Count(w=>w)} of them went on; crane {craneLow:F0}..{craneHigh:F0} deg, hoist {hoistLow:F1}..{hoistHigh:F1} m, clock {motion.Clock:F1} s");
+            Assert.That(went.Count(w=>w>200f),Is.GreaterThan(cars.Length/2),"the traffic flows");
+            Assert.That(stopped.Count(s=>s),Is.GreaterThan(4),"cars wait at the lights");Assert.That(wentAfter.Count(w=>w),Is.EqualTo(stopped.Count(s=>s)).Within(4),"and go on when they change");
+            Assert.That(craneHigh-craneLow,Is.GreaterThan(60f),"the crane swings");
+            Assert.That(hoistLow,Is.GreaterThanOrEqualTo(motion.HoistLow-.01f));Assert.That(hoistHigh,Is.LessThanOrEqualTo(motion.HoistHigh+.01f));Assert.That(hoistHigh-hoistLow,Is.GreaterThan(40f),"the hoist runs");
+            Assert.That(Quaternion.Angle(motion.Clouds.localRotation,Quaternion.identity),Is.GreaterThan(10f),"the clouds go round");
         }
 
         // One bot south of the north beam stack, its opponent north of it on the edge band: they do not stand pushing at
