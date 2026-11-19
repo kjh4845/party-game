@@ -5,8 +5,8 @@ using UnityEngine;
 namespace ProjectHotfix.PhysicsJump.Editor
 {
     // The first map's greybox as playable scenes (2026-11-12): the four-player edge test (same fight setup, 14 x 10 m
-    // roof, ring-out rounds) dressed by ConstructionDropGreybox. P00_ConstructionDrop: player 1 (mouse, WASD), player 2
-    // (arrows, N/M), players 3 and 4 sparring bots. P00_ConstructionDrop_Solo: player 1 and three bots.
+    // roof, ring-out rounds) dressed by ConstructionDropGreybox. P00_ConstructionDrop: player 1 (mouse, WASD), player 2 (standing,
+    // no keys), players 3 and 4 sparring bots. P00_ConstructionDrop_Solo: player 1 and three bots.
     public static class MapScenes
     {
         private const string Folder="Assets/ProjectHotfix/Scenes";

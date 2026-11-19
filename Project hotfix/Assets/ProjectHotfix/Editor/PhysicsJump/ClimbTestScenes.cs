@@ -8,7 +8,7 @@ namespace ProjectHotfix.PhysicsJump.Editor
     // Playable test scenes (2026-10-26; third person and press-to-punch since 2026-10-28): the fight setup (slim body,
     // BodyStrike), on open ground or with a wall between the two players, a .55 m ledge or a 1.6 m wall as in the
     // WallClimb / WallClimbHigh captures. Player 1: mouse to look, WASD relative to the view, click to punch, hold to grab,
-    // Space to jump; player 2: arrows (relative to player 1's view), N/M, right Ctrl. R resets, Esc frees the cursor.
+    // Space to jump; player 2 stands where it is (no keys). R resets, Esc frees the cursor.
     // Player 1's legs stay nearly planted when punching (LightPunchLegs, 2026-10-29).
     public static class ClimbTestScenes
     {
@@ -34,7 +34,7 @@ namespace ProjectHotfix.PhysicsJump.Editor
             if(!Application.isBatchMode&&!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets/ProjectHotfix","Scenes");
             Create("EdgeTest",0,3f,null,new Vector3(14,1.5f,10));
-            // Four players on the same platform (2026-11-12): player 1 (mouse, WASD) and player 2 (arrows, N/M) as ever,
+            // Four players on the same platform (2026-11-12): player 1 (mouse, WASD), player 2 standing,
             // 3 and 4 sparring bots; one near each corner, facing the middle.
             Create("EdgeTest4",0,3f,null,new Vector3(14,1.5f,10),4);
             AssetDatabase.SaveAssets();

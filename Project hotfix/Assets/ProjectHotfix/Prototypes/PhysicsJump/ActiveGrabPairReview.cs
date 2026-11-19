@@ -304,20 +304,14 @@ namespace ProjectHotfix.PhysicsJump
                 if(keys.escapeKey.wasPressedThisFrame)SetSuppressed(!Suppressed);
                 if(keys.rKey.wasPressedThisFrame){if(EnableRounds)RestartRound();else ResetReview();}
                 if(ThirdPerson)ReadLook();
-                // Player 2's keys (arrows, N/M, right Ctrl) unless a bot sits there (BotFrom).
-                var second=!IsBot(1);
+                // Only player 1 is played here (2026-11-19: the game is online multiplayer, there is no second player on
+                // this keyboard); the others are bots or stand where they are. AimHeightOffset is left to tests.
                 Players[0].Move=ViewMove(new Vector2((keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0),(keys.wKey.isPressed?1:0)-(keys.sKey.isPressed?1:0)));
-                if(second)Players[1].Move=ViewMove(new Vector2((keys.rightArrowKey.isPressed?1:0)-(keys.leftArrowKey.isPressed?1:0),(keys.upArrowKey.isPressed?1:0)-(keys.downArrowKey.isPressed?1:0)));
-                Players[0].Sprint=keys.leftShiftKey.isPressed;if(second)Players[1].Sprint=keys.rightShiftKey.isPressed;
-                Players[0].Jump=keys.spaceKey.isPressed;if(second)Players[1].Jump=keys.rightCtrlKey.isPressed;
-                AimHeightOffset=(keys.uKey.isPressed?.14f:0)-(keys.jKey.isPressed?.14f:0);
+                Players[0].Sprint=keys.leftShiftKey.isPressed;
+                Players[0].Jump=keys.spaceKey.isPressed;
                 if(Mouse.current!=null)Buttons(0,Mouse.current.leftButton.isPressed,Mouse.current.rightButton.isPressed);
-                if(second)Buttons(1,keys.nKey.isPressed,keys.mKey.isPressed);
                 if(EnablePhysicalPunch)
-                {
                     foreach(var e in ReviewInputClock.MouseEdges)if(Mouse.current!=null&&e.Device==Mouse.current.deviceId){if(e.Down&&Players[0].Out)CycleSpectate();SubmitPhysicalHandEdge(0,e.Side,e.Down,e.HeldSeconds);}
-                    if(second)foreach(var e in ReviewInputClock.KeyboardEdges)if(e.Device==keys.deviceId)SubmitPhysicalHandEdge(1,e.Side,e.Down,e.HeldSeconds);
-                }
             }
             Step(Time.fixedDeltaTime);
         }

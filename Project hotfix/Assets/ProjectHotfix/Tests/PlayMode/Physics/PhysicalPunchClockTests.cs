@@ -11,13 +11,13 @@ namespace ProjectHotfix.Physics.Tests
 {
     public sealed class PhysicalPunchClockTests : InputTestFixture
     {
-        [Test] public void KeyboardTapDurationsSurviveLowFpsAndCatchUp()
+        [Test] public void MouseTapDurationsSurviveLowFpsAndCatchUp()
         {
-            var keyboard=InputSystem.AddDevice<Keyboard>();
+            var mouse=InputSystem.AddDevice<Mouse>();
             foreach(var rate in new[]{1.4,1.75})foreach(var fps in new[]{15,60,144})
             {
                 ReviewInputClock.Install();var state=new GroundHandActionStateMachine(.15,rate);var sequence=0UL;var offset=currentTime+10;var times=new[]{.0991,.2461,.8991,1.0521,1.7001,1.7101};
-                for(var i=0;i<times.Length;i++)InputSystem.QueueStateEvent(keyboard,i%2==0?new KeyboardState(Key.N,Key.M):new KeyboardState(),offset+times[i]);
+                for(var i=0;i<times.Length;i++)InputSystem.QueueStateEvent(mouse,i%2==0?new MouseState().WithButton(MouseButton.Left).WithButton(MouseButton.Right):new MouseState(),offset+times[i]);
                 var tick=0;var renderTime=0d;var edges=0;var durations=new List<double>();
                 while(tick<150)
                 {
@@ -26,8 +26,8 @@ namespace ProjectHotfix.Physics.Tests
                     {
                         tick++;var time=tick/60d;currentTime=offset+time;
                         var runtime=typeof(InputTestFixture).GetProperty("runtime",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(this);runtime.GetType().GetProperty("currentTimeForFixedUpdate").SetValue(runtime,offset+time);runtime.GetType().GetMethod("Update").Invoke(runtime,new object[]{InputUpdateType.Fixed});
-                        foreach(var edge in ReviewInputClock.KeyboardEdges)if(!edge.Down&&!double.IsNaN(edge.HeldSeconds))state.PrepareTimedRelease(edge.Side,time,edge.HeldSeconds);
-                        foreach(var edge in ReviewInputClock.KeyboardEdges)
+                        foreach(var edge in ReviewInputClock.MouseEdges)if(!edge.Down&&!double.IsNaN(edge.HeldSeconds))state.PrepareTimedRelease(edge.Side,time,edge.HeldSeconds);
+                        foreach(var edge in ReviewInputClock.MouseEdges)
                         {edges++;double? held=double.IsNaN(edge.HeldSeconds)?null:(double?)edge.HeldSeconds;state.Receive(++sequence,edge.Side,edge.Down,time,true,true,held);if(held.HasValue)durations.Add(held.Value);}
                         state.Advance(time);
                     }
