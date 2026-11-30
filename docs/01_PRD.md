@@ -10,7 +10,7 @@
 | 기준일 | 2026-09-05 |
 | 개발 형태 | 솔로 개발, 고정 출시일 없음 |
 | 현재 목표 | `Alpha = Vertical Slice` |
-| 후속 문서 | `docs/02_SRS.md`, `docs/03_IMPLEMENTATION_PLAN.md` |
+| 후속 문서 | `docs/02_SRS.md`, `docs/ROADMAP_STEAM.md`(작업 순서, 이 문서보다 최근 결정이 우선) |
 | 연계 문서 | `docs/PATCH_DESIGN.md`, `docs/UI_UX_FLOW.md`, `docs/CHARACTER_TECHNICAL_SPEC.md`, `docs/MAP_DESIGN_GUIDE.md`, `docs/WEAPON_DESIGN.md` |
 
 이 문서는 제품이 무엇인지, Alpha에서 무엇을 완성하는지, 무엇을 만들지 않는지를 정하는

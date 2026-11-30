@@ -8,7 +8,7 @@
 | 기준일 | 2026-09-04 |
 | 사용자 노출명 | `패치` |
 | 적용 단계 | Prototype Patch 12, Alpha Patch 20 확장 기반 |
-| 기준 문서 | `docs/01_PRD.md` 1.8.0 + 2026-09-04 Addendum, `docs/02_SRS.md` 1.8.0 + 동일 Addendum, `docs/03_IMPLEMENTATION_PLAN.md` 2.5 + 동일 Addendum |
+| 기준 문서 | `docs/01_PRD.md` 1.8.0 + 2026-09-04 Addendum, `docs/02_SRS.md` 1.8.0 + 동일 Addendum |
 | 승인 상태 | `UG-PATCH12-DESIGN` PASSED · Patch12·Ground/Air Action·Firearm Runtime·Disconnect/Forfeit 경계 사용자 승인 2026-08-26 |
 
 이 문서는 승인된 첫 12개 패치와 이를 실행하는 최소 Runtime 계약을 정의한다. Alpha에서는
