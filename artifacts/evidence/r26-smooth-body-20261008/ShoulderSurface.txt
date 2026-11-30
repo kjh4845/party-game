@@ -1,1 +1,0 @@
-maximumAdjacentFaceAngle=31.09604

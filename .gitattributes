@@ -59,6 +59,3 @@
 # Current game character transport (r46 slim body, read by the Unity prototypes).
 BlenderSource/Characters/C1B-RW-046-slim-body/*.bytes filter=lfs diff=lfs merge=lfs -text
 BlenderSource/Characters/C1B-RW-034-fair-body/FairBodyCharacter.bytes filter=lfs diff=lfs merge=lfs -text
-BlenderSource/Characters/C1B-RW-033-close-arm-gap/CloseGapCharacter.bytes filter=lfs diff=lfs merge=lfs -text
-BlenderSource/Characters/C1B-RW-028-cylindrical-upper-arms/CylindricalCharacter.bytes filter=lfs diff=lfs merge=lfs -text
-BlenderSource/Characters/C1B-RW-027-surface-refine/RefinedCharacter.bytes filter=lfs diff=lfs merge=lfs -text

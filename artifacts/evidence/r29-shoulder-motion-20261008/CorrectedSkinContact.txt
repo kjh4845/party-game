@@ -1,3 +1,0 @@
-samples=48
-maximumCorrection=0.0303623546
-maximumContactError=1.95994176E-07
