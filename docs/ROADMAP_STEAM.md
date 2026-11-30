@@ -105,7 +105,8 @@
    - 첫 버전은 내 캐릭터 예측 없이 간다. 입력이 방장을 거쳐 돌아오는 만큼 늦게 반응한다. 핑 50~100 ms에서 조작감이 견딜 만한지 재 본다.
    - 못 견딜 정도면 대안: 내 캐릭터의 이동만 내 PC가 먼저 움직이고 방장이 보정한다. 충돌과 잡기가 얽히는 물리 게임이라 이 대안은 비싸다. 그래서 이 판정을 가장 먼저 한다.
 3. **Steam 연결.** Steamworks 라이브러리(Steamworks.NET 또는 Facepunch.Steamworks 중 선택), App ID 480으로 시작. 로비 만들기, 초대, 코드, Steam 중계망 위의 메시지 전송.
-4. **빌드.** Windows exe(필요하면 Mac 앱까지)를 만들고 Steam 없이 실행하면 어떻게 되는지까지 확인한다.
+4. **빌드.** Windows exe를 만들고 Steam 없이 실행하면 어떻게 되는지까지 확인한다.
+   - 먼저 고칠 것: 지금 캐릭터(`BlenderSource/Characters/C1B-RW-046-slim-body/R43Character.bytes`)와 펀치 자세(`BlenderSource/Punch/ApprovedPunch.json`)는 Unity 프로젝트 **밖**의 저장소 경로에서 읽는다(`Application.dataPath + "../../BlenderSource/…"`, `PhysicsJumpReview.cs`, `MapScenes.cs`). 에디터에서만 동작하는 방식이라 빌드에는 들어가지 않는다. 빌드에 포함되는 위치로 옮겨야 한다.
 5. **측정.** 빌드에서 방장 물리 한 틱 시간(에디터 기준 봇 넷이 약 10~13 ms, 예산 16.7 ms), 핑과 패킷 손실별 체감, 끊김과 재접속.
 
 ### 끝났다는 기준
